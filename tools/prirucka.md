@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 2.78, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 2.79, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -343,7 +343,7 @@ Záložka **ORGANICKÉ** (fialová, vedle TĚLESO) obsahuje nástroje pro měkk�
 
 **Orientace pro tisk** vyzkouší položit těleso na jeho největší rovné plochy i ve směrech os a pro každé natočení odhadne podpěry (převisy strmější než 45° krát jejich výška nad podložkou), výšku a plochu na podložce. Natočení seřadí od nejlepšího, vybrané ukáže s převisy červeně a OK těleso otočí a položí na podložku (v časové ose jako Přesunout).
 
-**Pohyb a kolize** (Simulace, volba Pohyb a kolize) ověří, jestli se díly při pohybu nesrazí. Vyberte pohyblivá tělesa a osu: rovnou hranu, kruhovou hranu čepu nebo otvoru (osa vede jejím středem) nebo X / Y / Z středem těles; zvolte Otáčení nebo Posun a rozsah Od–Do. Zkontrolovat kolize projde rozsah po krocích a vypíše, v jakých polohách a s kterými tělesy dochází k průniku; posuvník Poloha a Přehrát ukážou pohyb a průnik červeně. Model se nemění.
+**Pohyb a kolize** (Simulace, volba Pohyb a kolize) ověří, jestli se díly při pohybu nesrazí. Vyberte pohyblivá tělesa a osu: rovnou hranu, kruhovou hranu čepu nebo otvoru (osa vede jejím středem) nebo X / Y / Z středem těles; zvolte Otáčení nebo Posun a rozsah Od–Do. Zkontrolovat kolize projde rozsah po krocích a vypíše, v jakých polohách a s kterými tělesy dochází k průniku; posuvník V rozsahu Od–Do a Přehrát ukážou pohyb a průnik červeně. Tělesy pohnete i táhlem přímo v pohledu – při posunu šipkou podél osy, při otáčení obloukem kolem osy – a to libovolně daleko, i mimo rozsah Od–Do (otáčet jde i víc než o 360°); pole Poloha ukazuje a přijímá přesnou hodnotu v mm nebo stupních. Kolize se ukazují průběžně. Model se nemění.
 
 **Otevřít ve sliceru** (Soubor nebo Nástroje › Pro tisk) připraví 3MF pro Bambu Studio, PrusaSlicer, OrcaSlicer nebo Curu: díly položí na podložku vedle sebe (nebo nechá jak jsou v modelu) a vystředí je na podložku zadaného rozměru, jako samostatné objekty nebo jeden objekt z dílů. Náhled ukáže obrys podložky a varuje, když se díly nevejdou. Prohlížeč slicer spustit neumí, soubor se uloží a otevře se v sliceru; na telefonu jde Sdílet rovnou do aplikace sliceru.
 

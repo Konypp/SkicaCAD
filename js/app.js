@@ -6262,8 +6262,9 @@ function startOrient() {
    are listed by angle (or distance) and the slider shows any position with the overlapping volume in red. Nothing in
    the model changes. */
 function startMotion() {
+  const pivot = new THREE.Object3D(); scene.add(pivot);
   const c = {
-    moving: new Set(sel), mode: 'rot', axis: 'edge', edge: null, a0: 0, a1: 90, steps: 36, prog: 0, pick: sel.size ? 'edge' : 'body',
+    moving: new Set(sel), mode: 'rot', axis: 'edge', edge: null, a0: 0, a1: 90, steps: 36, prog: 0, v: 0, pick: sel.size ? 'edge' : 'body', drag: false,
     hideBodies: new Set(), res: null, scanT: null, poseT: null, anim: null,
     init() {
       if (cur.bodies.length < 2) { endCmd(false); toast('Na kontrolu kolizí jsou potřeba aspoň dvě tělesa.'); return; }
@@ -6274,7 +6275,8 @@ function startMotion() {
           { k: 'sel', id: 'edge', label: 'Osa – hrana' },
           { k: 'num', id: 'a0', label: 'Od', unit: '°', value: this.a0 }, { k: 'num', id: 'a1', label: 'Do', unit: '°', value: this.a1 },
           { k: 'num', id: 'steps', label: 'Kroků', unit: '', value: this.steps },
-          { k: 'num', id: 'prog', label: 'Poloha', unit: '%', value: 0, range: [0, 100, 1] },
+          { k: 'num', id: 'val', label: 'Poloha', unit: '°', value: 0 },
+          { k: 'num', id: 'prog', label: 'V rozsahu Od–Do', unit: '%', value: 0, range: [0, 100, 1] },
           { k: 'btns', id: 'go', label: '', options: [['check', 'Zkontrolovat kolize'], ['play', 'Přehrát']] },
           { k: 'note', id: 'n' }, { k: 'note', id: 'tip' }],
         onSel: id => { this.pick = id === 'edge' ? 'edge' : 'body'; this.layout(); },
@@ -6284,11 +6286,15 @@ function startMotion() {
           if (id === 'mode') { this.mode = dlg.get('mode'); if (this.mode === 'lin' && this.a1 === 90 && this.a0 === 0) { this.a1 = 20; dlg.set('a1', 20); } else if (this.mode === 'rot' && this.a1 === 20 && this.a0 === 0) { this.a1 = 90; dlg.set('a1', 90); } this.res = null; }
           if (id === 'axis') { this.axis = dlg.get('axis'); this.pick = this.axis === 'edge' ? 'edge' : 'body'; this.res = null; }
           for (const k of ['a0', 'a1', 'steps']) if (id === k) { const x = dlg.get(k); if (isFinite(x)) this[k] = x; this.res = null; }
-          if (id === 'prog') { const x = dlg.get('prog'); if (isFinite(x)) { this.stop(); this.prog = Math.max(0, Math.min(100, x)); } }
+          if (id === 'prog') { const x = dlg.get('prog'); if (isFinite(x)) { this.stop(); this.prog = Math.max(0, Math.min(100, x)); this.v = this.valueAt(this.prog); dlg.set('val', this.v); } }
+          if (id === 'val') { const x = dlg.get('val'); if (isFinite(x)) { this.stop(); this.setV(x, true); } }
+          if (id === 'mode' || id === 'axis') { this.v = this.valueAt(this.prog); dlg.set('val', this.v); }
           this.layout(); this.pose();
         } });
       dlg.okLabel('Zavřít');
-      dlg.set('tip', 'Osa – hrana: klepněte na rovnou hranu (osa vede po ní) nebo na kruhovou hranu čepu či otvoru (osa vede jeho středem). Model se nijak nezmění.');
+      dlg.set('tip', 'Osa – hrana: klepněte na rovnou hranu (osa vede po ní) nebo na kruhovou hranu čepu či otvoru (osa vede jeho středem). Tělesem pohnete i táhlem v pohledu (šipka při posunu, oblouk při otáčení), i mimo rozsah Od–Do. Model se nijak nezmění.');
+      transform.addEventListener('objectChange', this.onGizmo);
+      transform.addEventListener('dragging-changed', this.onDragChange);
       this.layout(); this.pose();
     },
     /* the axis line: a point and a unit direction */
@@ -6314,6 +6320,24 @@ function startMotion() {
       return m.elements.slice();
     },
     valueAt(pct) { return this.a0 + (this.a1 - this.a0) * pct / 100; },
+    /* a position set by the handle or typed in: the slider follows as far as the range Od–Do goes */
+    setV(x, typed) {
+      this.v = x; if (!typed) dlg.set('val', Math.round(x * 100) / 100);
+      const span = this.a1 - this.a0; this.prog = span ? Math.max(0, Math.min(100, 100 * (x - this.a0) / span)) : 0; dlg.set('prog', Math.round(this.prog));
+    },
+    /* the handle: an arrow along the axis (Posun) or a ring round it (Otáčení), on the moving bodies */
+    gizmo() {
+      const ids = [...this.moving].filter(id => bodyById(id)), L = this.line();
+      if (!ids.length || !L) { transform.detach(); return; }
+      const bb = K.bbox(ids.flatMap(id => bodyById(id).polys)), cen = [0, 1, 2].map(k => (bb.min[k] + bb.max[k]) / 2), d = new V3(...L.d);
+      this.q0 = new THREE.Quaternion().setFromUnitVectors(new V3(1, 0, 0), d);
+      if (this.mode === 'lin') { this.c0 = new V3(...cen); if (!this.drag) { pivot.position.copy(this.c0).addScaledVector(d, this.v); pivot.quaternion.copy(this.q0); } }
+      else { const P = new V3(...L.p); pivot.position.copy(P).addScaledVector(d, new V3(...cen).sub(P).dot(d)); if (!this.drag) { pivot.quaternion.copy(this.q0).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), this.v * D2R)); this.lastA = this.v; } }
+      transform.setMode(this.mode === 'lin' ? 'translate' : 'rotate'); transform.setSpace('local');
+      transform.showX = true; transform.showY = false; transform.showZ = false;
+      if (transform.object !== pivot) transform.attach(pivot);
+    },
+    onGizmo: null, onDragChange: null,
     others() { return cur.bodies.filter(b => !this.moving.has(b.id) && isVis(b.id) && bodiesVisible()); },
     /* the overlap of the moved bodies with the others at one position: [{ id, vol, polys }] */
     clashAt(v) {
@@ -6332,14 +6356,15 @@ function startMotion() {
       dlg.show('edge', this.axis === 'edge');
       const e = this.edge;
       dlg.set('edge', { text: e ? (e.circle ? 'Osa kruhové hrany (⌀ ' + fmtc(2 * e.circle.r, 2) + ' mm)' : 'Rovná hrana') : 'Klepněte na hranu', has: !!e, active: this.pick === 'edge' });
-      for (const k of ['a0', 'a1']) { const u = $('#dlg-' + k)?.closest('.fnum')?.querySelector('.u'); if (u) u.textContent = un; }
+      for (const k of ['a0', 'a1', 'val']) { const u = $('#dlg-' + k)?.closest('.fnum')?.querySelector('.u'); if (u) u.textContent = un; }
       setPrompt(this.pick === 'edge' && this.axis === 'edge' ? 'Klepněte na hranu, kolem které (nebo podél které) se tělesa pohybují' : 'Klepnutím vyberete nebo zrušíte pohyblivá tělesa');
     },
     pose() {
       clearTimeout(this.poseT);
       const ids = [...this.moving].filter(id => bodyById(id));
       clearGroup(G.preview); this.hideBodies = new Set();
-      const v = this.valueAt(this.prog), m = this.matrix(v);
+      const v = this.v, m = this.matrix(v);
+      this.gizmo();
       if (!ids.length || !m) { styleBodies(); requestRender(); if (!this.res) dlg.set('n', !ids.length ? 'Vyberte pohyblivá tělesa.' : 'Vyberte osu.'); return; }
       for (const id of ids) { this.hideBodies.add(id); G.preview.add(orgPreview(K.transform(bodyById(id).polys, m), 1)); }
       const L = this.line();
@@ -6373,14 +6398,14 @@ function startMotion() {
         }
         this.res = runs.length ? 'Kolize: ' + runs.map(r => (r.from === r.to ? fmtc(r.from, 1) : fmtc(r.from, 1) + '–' + fmtc(r.to, 1)) + un + ' – ' + [...r.ids].map(id => bodyName(bodyById(id))).join(', ') + ' (nejvíc ' + fmtc(r.vol, 1) + ' mm³)').join('; ') + '.'
           : `Bez kolize v celém rozsahu ${fmtc(this.a0, 1)}–${fmtc(this.a1, 1)}${un} (${n + 1} poloh).`;
-        if (runs.length) { const r0 = runs[0]; this.prog = Math.round(100 * (r0.from - this.a0) / ((this.a1 - this.a0) || 1)); dlg.set('prog', this.prog); }
+        if (runs.length) { const r0 = runs[0]; this.prog = Math.round(100 * (r0.from - this.a0) / ((this.a1 - this.a0) || 1)); dlg.set('prog', this.prog); this.v = r0.from; dlg.set('val', Math.round(this.v * 100) / 100); }
         this.pose();
       };
       step();
     },
     play() {
       this.stop(); let p = 0;
-      this.anim = setInterval(() => { if (cmd !== this) return this.stop(); p += 2; this.prog = Math.min(100, p); dlg.set('prog', this.prog); this.pose(); if (p >= 100) this.stop(); }, 60);
+      this.anim = setInterval(() => { if (cmd !== this) return this.stop(); p += 2; this.prog = Math.min(100, p); dlg.set('prog', this.prog); this.v = this.valueAt(this.prog); dlg.set('val', Math.round(this.v * 100) / 100); this.pose(); if (p >= 100) this.stop(); }, 60);
     },
     stop() { if (this.anim) { clearInterval(this.anim); this.anim = null; } clearTimeout(this.scanT); },
     onMove(ev) { dom.style.cursor = (this.pick === 'edge' && this.axis === 'edge' ? pickEdge(ev) : hitBodies(ev)) ? 'pointer' : ''; },
@@ -6400,8 +6425,27 @@ function startMotion() {
       this.res = null; this.layout(); this.pose();
     },
     ok() { endCmd(false); return null; },
-    cleanup() { this.stop(); clearTimeout(this.poseT); this.hideBodies = new Set(); }
+    cleanup() {
+      this.stop(); clearTimeout(this.poseT); this.hideBodies = new Set();
+      transform.removeEventListener('objectChange', this.onGizmo); transform.removeEventListener('dragging-changed', this.onDragChange);
+      transform.detach(); transform.showY = transform.showZ = true; transform.setSpace('world'); transform.setMode('translate'); transform.enabled = true; scene.remove(pivot); controls.enabled = true;
+    }
   };
+  c.onGizmo = () => {
+    if (!c.drag) return;
+    const L = c.line(); if (!L) return;
+    const d = new V3(...L.d);
+    if (c.mode === 'lin') { c.setV(Math.round(pivot.position.clone().sub(c.c0).dot(d) * 10) / 10); }
+    else {
+      /* the angle turned about the axis, carried on past ±180° so it can go round more than once */
+      const q = c.q0.clone().invert().multiply(pivot.quaternion), a = 2 * Math.atan2(q.x, q.w) / D2R;
+      let dA = a - (((c.lastA % 360) + 540) % 360 - 180); dA = ((dA + 540) % 360) - 180;
+      c.lastA += dA; c.setV(Math.round(c.lastA));
+    }
+    c.res = null; c.pose();
+  };
+  c.onDragChange = e => { controls.enabled = !e.value; c.drag = e.value; if (!e.value) { c.gizmo(); requestRender(); } };
+  
   beginCmd(c); c.init();
 }
 /* Otevřít ve sliceru: a 3MF ready for the chosen slicer: the bodies put on its bed (each laid on the bed and set out

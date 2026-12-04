@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 2.79
+
+- **Simulace – Pohyb a kolize: táhlo v pohledu** – tělesy pohnete přímo myší nebo prstem: při posunu šipkou podél osy, při otáčení obloukem kolem osy, libovolně daleko i mimo rozsah Od–Do (otáčet jde i přes 360°). Nové pole Poloha ukazuje a přijímá přesnou hodnotu v mm nebo stupních; posuvník se jmenuje V rozsahu Od–Do. Kolize se ukazují průběžně.
+
 ## Beta 2.78
 
 - **Zarovnat k hraně** – nový režim nástroje Zarovnat: přímou hranu tělesa na přímou hranu jiného tělesa (natočí rovnoběžně a srovná středy, začátky nebo konce hran, případně jen přisune na přímku) a kruhovou hranu na kruhovou (soustředně, s mezerou v ose). Otočit opačně obrátí směr.
