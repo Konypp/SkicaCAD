@@ -96,6 +96,26 @@ function rotBetween(a, b) {
 const mulRv = (R, v) => [0, 1, 2].map(i => R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]);
 /* face to face: src {kind:'plane', n, c} lands on dst plane (normals opposite, or the same with flip);
    axis to axis: src {kind:'cyl', a, c} becomes coaxial with dst. centerOn also matches the centres. */
+/* Zarovnat k hraně: a straight edge onto a straight edge (turned parallel unless rot is off, then slid along it so the
+   middles, starts or ends meet), or a round edge onto a round edge (same axis, centres together, gap along the axis) */
+function alignEdgeMatrix(src, dst, f) {
+  if (!src || !dst) throw new Error('Vyberte obě hrany');
+  if (src.kind !== dst.kind) throw new Error('Přímou hranu lze zarovnat jen s přímou hranou, kruhovou jen s kruhovou');
+  if (src.kind === 'circ') return alignFaceMatrix({ kind: 'cyl', a: src.ax, c: src.c }, { kind: 'cyl', a: dst.ax, c: dst.c }, !!f.flip, true, Number(f.gap) || 0);
+  const su = KK.vnorm(KK.vsub(src.b, src.a)), du = KK.vnorm(KK.vsub(dst.b, dst.a)), sm = KK.vmul(KK.vadd(src.a, src.b), 0.5);
+  let R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  if (f.rot !== false) R = rotBetween(su, (KK.vdot(su, du) >= 0) !== !!f.flip ? du : KK.vmul(du, -1));
+  const rp = q => { const d = KK.vsub(q, sm); return KK.vadd(sm, [0, 1, 2].map(i => R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2])); };
+  const a2 = rp(src.a), b2 = rp(src.b), P = q => KK.vdot(q, du);
+  const foot = KK.vadd(dst.a, KK.vmul(du, KK.vdot(KK.vsub(sm, dst.a), du)));
+  const tp = KK.vsub(foot, sm), pos = f.pos || 'mid';
+  const along = pos === 'start' ? Math.min(P(dst.a), P(dst.b)) - Math.min(P(a2), P(b2))
+    : pos === 'end' ? Math.max(P(dst.a), P(dst.b)) - Math.max(P(a2), P(b2))
+      : pos === 'mid' ? (P(dst.a) + P(dst.b)) / 2 - (P(a2) + P(b2)) / 2 : 0;
+  const t = KK.vadd(KK.vsub(tp, KK.vmul(du, KK.vdot(tp, du))), KK.vmul(du, along));
+  const T = [0, 1, 2].map(i => sm[i] + t[i] - (R[i][0] * sm[0] + R[i][1] * sm[1] + R[i][2] * sm[2]));
+  return [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, T[0], T[1], T[2], 1];
+}
 function alignFaceMatrix(src, dst, flip, centerOn, gap) {
   if (!src || !dst) throw new Error('Vyberte obě plochy');
   if (src.kind !== dst.kind) throw new Error('Rovnou plochu lze zarovnat jen s rovnou plochou, válcovou jen s válcovou');
@@ -4379,10 +4399,10 @@ function step(state, f) {
     case 'center': {
       /* Zarovnat (align): to the origin (original Vycentrovat), to another body per axis, or face to face / axis to axis */
       const mode = f.target || 'origin';
-      if (mode === 'face') {
+      if (mode === 'face' || mode === 'edge') {
         const b = bodies.find(x => x.id === f.body);
         if (!b) throw new Error('Těleso neexistuje');
-        const m = alignFaceMatrix(f.src, f.dst, !!f.flip, !!f.centerOn, Number(f.gap) || 0);
+        const m = mode === 'edge' ? alignEdgeMatrix(f.src, f.dst, f) : alignFaceMatrix(f.src, f.dst, !!f.flip, !!f.centerOn, Number(f.gap) || 0);
         out = bodies.map(x => (x === b ? xfBody(x, m) : x));
         break;
       }

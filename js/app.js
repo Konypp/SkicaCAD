@@ -6043,16 +6043,17 @@ function startCenter(editIndex, f, preset) {
     ref: f ? f.ref || null : null, ax: f && f.ax ? f.ax.slice() : ['center', 'center', 'keep'],
     body: f ? f.body || null : null, src: f ? f.src || null : null, dst: f ? f.dst || null : null, srcFace: null, dstFace: null,
     flip: f ? !!f.flip : false, centerOn: f ? f.centerOn !== false : true, gap: f ? Number(f.gap) || 0 : 0,
+    rot: f ? f.rot !== false : true, epos: f ? f.pos || 'mid' : 'mid', srcEdge: null, dstEdge: null, hoverEdge: null,
     pick: 'bodies', highlight: new Set(), hoverFace: null,
     ids() { return this.all ? cur.bodies.map(b => b.id) : [...this.bodies].filter(id => meshes.has(id)); },
     init() {
       if (!cur.bodies.length) { endCmd(false); toast('Model zatím neobsahuje žádné těleso.'); return; }
       if (preset && preset.face) { this.srcFace = preset.face; this.src = alignDesc(preset.face); this.body = preset.face.bodyId; this.pick = 'dst'; }
-      if (this.mode === 'face' && !this.src) this.pick = 'src';
+      if ((this.mode === 'face' || this.mode === 'edge') && !this.src) this.pick = 'src';
       if (this.mode === 'body') this.pick = this.ref ? 'bodies' : (this.ids().length ? 'ref' : 'bodies');
       openDialog({
         title: 'Zarovnat', icon: 'center',
-        fields: [{ k: 'seg', id: 'mode', label: 'Zarovnat k', options: [['origin', 'Počátku'], ['body', 'Tělesu'], ['face', 'Ploše']], value: this.mode },
+        fields: [{ k: 'seg', id: 'mode', label: 'Zarovnat k', options: [['origin', 'Počátku'], ['body', 'Tělesu'], ['face', 'Ploše'], ['edge', 'Hraně']], value: this.mode },
           { k: 'chk', id: 'all', label: 'Celý model', value: this.all }, { k: 'sel', id: 'bodies', label: 'Tělesa' },
           { k: 'sel', id: 'ref', label: 'Ke tělesu' },
           { k: 'chk', id: 'x', label: 'Vycentrovat v ose X', value: this.x }, { k: 'chk', id: 'y', label: 'Vycentrovat v ose Y', value: this.y },
@@ -6061,12 +6062,15 @@ function startCenter(editIndex, f, preset) {
           { k: 'opt', id: 'ax2', label: 'Osa Z', options: ALIGN_AXZ, value: this.ax[2] },
           { k: 'chk', id: 'each', label: 'Každé těleso zvlášť', value: this.each },
           { k: 'sel', id: 'src', label: 'Plocha, která se přesune' }, { k: 'sel', id: 'dst', label: 'Cílová plocha' },
+          { k: 'sel', id: 'esrc', label: 'Hrana, která se přesune' }, { k: 'sel', id: 'edst', label: 'Cílová hrana' },
           { k: 'chk', id: 'centerOn', label: 'Vystředit na cílovou plochu', value: this.centerOn },
+          { k: 'chk', id: 'rot', label: 'Natočit rovnoběžně s cílovou hranou', value: this.rot },
+          { k: 'opt', id: 'epos', label: 'Podél hrany', options: [['mid', 'Středy hran k sobě'], ['start', 'Začátky k sobě'], ['end', 'Konce k sobě'], ['keep', 'Neposouvat podél hrany']], value: this.epos },
           { k: 'chk', id: 'flip', label: 'Otočit opačně', value: this.flip },
           { k: 'num', id: 'gap', label: 'Mezera', value: this.gap }, { k: 'note', id: 'n' }],
-        onSel: id => { this.pick = id === 'bodies' && this.all ? this.pick : id; this.update(); },
+        onSel: id => { this.pick = id === 'bodies' && this.all ? this.pick : id === 'esrc' ? 'src' : id === 'edst' ? 'dst' : id; this.update(); },
         onChange: id => {
-          if (id === 'mode') { this.mode = dlg.get('mode'); this.pick = this.mode === 'face' ? (this.src ? 'dst' : 'src') : this.mode === 'body' ? (this.ref ? 'bodies' : (this.ids().length ? 'ref' : 'bodies')) : 'bodies'; }
+          if (id === 'mode') { const was = this.mode; this.mode = dlg.get('mode'); if ((was === 'edge') !== (this.mode === 'edge')) { this.src = this.dst = this.srcFace = this.dstFace = this.srcEdge = this.dstEdge = null; this.body = null; } this.pick = this.mode === 'face' || this.mode === 'edge' ? (this.src ? 'dst' : 'src') : this.mode === 'body' ? (this.ref ? 'bodies' : (this.ids().length ? 'ref' : 'bodies')) : 'bodies'; }
           if (id === 'all') this.all = dlg.get('all');
           if (id === 'x') this.x = dlg.get('x');
           if (id === 'y') this.y = dlg.get('y');
@@ -6075,6 +6079,8 @@ function startCenter(editIndex, f, preset) {
           if (id === 'each') this.each = dlg.get('each');
           if (id === 'centerOn') this.centerOn = dlg.get('centerOn');
           if (id === 'flip') this.flip = dlg.get('flip');
+          if (id === 'rot') this.rot = dlg.get('rot');
+          if (id === 'epos') this.epos = dlg.get('epos');
           if (id === 'gap') { const v = dlg.get('gap'); if (isFinite(v)) this.gap = v; }
           this.update();
         }
@@ -6084,37 +6090,49 @@ function startCenter(editIndex, f, preset) {
     feature() {
       const base = { id: f ? f.id : 'tmp', type: 'center', target: this.mode };
       if (this.mode === 'face') return { ...base, body: this.body, src: this.src, dst: this.dst, flip: this.flip, centerOn: this.centerOn, gap: this.gap };
+      if (this.mode === 'edge') return { ...base, body: this.body, src: this.src, dst: this.dst, flip: this.flip, rot: this.rot, pos: this.epos, gap: this.gap };
       if (this.mode === 'body') return { ...base, all: this.all, bodies: this.all ? [] : this.ids(), ref: this.ref, ax: this.ax.slice(), each: this.each };
       return { ...base, all: this.all, bodies: this.all ? [] : this.ids(), x: this.x, y: this.y, z: this.z, each: this.each };
     },
     ready() {
-      if (this.mode === 'face') return !!(this.src && this.dst && this.body);
+      if (this.mode === 'face' || this.mode === 'edge') return !!(this.src && this.dst && this.body);
       if (this.mode === 'body') return !!(this.ref && this.ids().length && !this.ids().includes(this.ref));
       return this.ids().length > 0;
     },
     update() {
       const m = this.mode, ids = this.ids(), bodyName2 = id => { const b = bodyById(id); return b ? bodyName(b) : '?'; };
-      ['all', 'bodies', 'each'].forEach(k => dlg.show(k, m !== 'face'));
-      dlg.show('bodies', m !== 'face' && !this.all);
+      const fe = m === 'face' || m === 'edge', line = m === 'edge' && (!this.src || this.src.kind === 'line');
+      ['all', 'bodies', 'each'].forEach(k => dlg.show(k, !fe));
+      dlg.show('bodies', !fe && !this.all);
       ['x', 'y', 'z'].forEach(k => dlg.show(k, m === 'origin'));
       ['ref', 'ax0', 'ax1', 'ax2'].forEach(k => dlg.show(k, m === 'body'));
-      ['src', 'dst', 'centerOn', 'flip', 'gap'].forEach(k => dlg.show(k, m === 'face'));
+      ['src', 'dst', 'centerOn'].forEach(k => dlg.show(k, m === 'face'));
+      ['esrc', 'edst'].forEach(k => dlg.show(k, m === 'edge'));
+      dlg.show('flip', fe); dlg.show('gap', m === 'face' || (m === 'edge' && !line)); dlg.show('rot', line); dlg.show('epos', line);
+      const edesc = d => (!d ? null : d.kind === 'line' ? 'Přímá hrana, ' + fmtc(K.vlen(K.vsub(d.b, d.a)), 1) + ' mm' : 'Kruhová hrana');
+      dlg.set('esrc', { text: edesc(this.src) || 'Klepněte na hranu', has: !!this.src, active: this.pick === 'src' });
+      dlg.set('edst', { text: edesc(this.dst) || 'Klepněte na hranu', has: !!this.dst, active: this.pick === 'dst' });
       const bs = bodySelText(new Set(ids)); bs.active = this.pick === 'bodies';
       dlg.set('bodies', this.all ? { text: 'Celý model', has: true, active: false } : bs);
       dlg.set('ref', { text: this.ref ? bodyName2(this.ref) : 'Vyberte těleso', has: !!this.ref, active: this.pick === 'ref' });
       const fdesc = d => (!d ? null : d.kind === 'cyl' ? 'Osa válcové plochy' : 'Rovinná plocha');
       dlg.set('src', { text: fdesc(this.src) || 'Klepněte na plochu', has: !!this.src, active: this.pick === 'src' });
       dlg.set('dst', { text: fdesc(this.dst) || 'Klepněte na plochu', has: !!this.dst, active: this.pick === 'dst' });
-      setPrompt(m === 'face' ? (this.pick === 'src' ? 'Klepněte na plochu tělesa, které se má přesunout (rovnou stěnu nebo válec)' : 'Klepněte na cílovou plochu (k rovné stěně rovnou, k válci válcovou)')
+      setPrompt(m === 'edge' ? (this.pick === 'src' ? 'Klepněte na hranu tělesa, které se má přesunout (přímou nebo kruhovou)' : 'Klepněte na cílovou hranu jiného tělesa (k přímé přímou, ke kruhové kruhovou)') : m === 'face' ? (this.pick === 'src' ? 'Klepněte na plochu tělesa, které se má přesunout (rovnou stěnu nebo válec)' : 'Klepněte na cílovou plochu (k rovné stěně rovnou, k válci válcovou)')
         : m === 'body' ? (this.pick === 'ref' ? 'Klepněte na těleso, ke kterému se zarovná' : 'Klepnutím na těleso výběr změníte')
           : this.all ? 'Model se posune tak, aby jeho střed ležel v počátku' : ids.length ? 'Klepnutím na těleso výběr změníte' : 'Vyberte tělesa k vycentrování');
-      this.highlight = new Set(m === 'face' ? (this.body ? [this.body] : []) : ids);
+      this.highlight = new Set(fe ? (this.body ? [this.body] : []) : ids);
       bodyTint.clear(); if (m === 'body' && this.ref) bodyTint.set(this.ref, 'target');
       clearGroup(G.preview); clearGroup(G.overlay);
       if (m === 'face') {
         if (this.srcFace) G.overlay.add(faceMesh(this.srcFace, tok.orange, 0.55));
         if (this.dstFace) G.overlay.add(faceMesh(this.dstFace, tok.accent, 0.55));
         if (this.hoverFace) G.overlay.add(faceMesh(this.hoverFace, tok['accent-hover'], 0.3));
+      }
+      if (m === 'edge') {
+        if (this.srcEdge) G.overlay.add(segLine(this.srcEdge, tok.orange));
+        if (this.dstEdge) G.overlay.add(segLine(this.dstEdge, tok.accent));
+        if (this.hoverEdge) G.overlay.add(segLine(this.hoverEdge.seg.pts, tok['accent-hover']));
       }
       const ok = this.ready(); dlg.okEnabled(ok);
       const moved = new Map();
@@ -6123,12 +6141,12 @@ function startCenter(editIndex, f, preset) {
           const st = Engine.step({ bodies: cur.bodies, sketches: new Map(), n: 0 }, this.feature());
           for (const b of st.bodies) {
             const old = bodyById(b.id); if (!old || old.polys === b.polys) continue;
-            if (m === 'face') {
+            if (fe) {
               G.preview.add(noRay(meshFromPolys(b.polys, new THREE.MeshStandardMaterial({ color: tok.accent.clone(), transparent: true, opacity: 0.55, roughness: 0.5, depthWrite: false, side: THREE.DoubleSide }))));
             } else { const a = K.bbox(old.polys).min, z = K.bbox(b.polys).min; moved.set(b.id, [z[0] - a[0], z[1] - a[1], z[2] - a[2]]); }
           }
           const any = [...moved.values()][0] || [0, 0, 0];
-          dlg.set('n', m === 'face' ? 'Modře je nová poloha tělesa.' : this.each ? 'Každé těleso se posune samostatně.' : `Posun: X ${fmtc(any[0], 2)} · Y ${fmtc(any[1], 2)} · Z ${fmtc(any[2], 2)} mm`);
+          dlg.set('n', fe ? 'Modře je nová poloha tělesa.' : this.each ? 'Každé těleso se posune samostatně.' : `Posun: X ${fmtc(any[0], 2)} · Y ${fmtc(any[1], 2)} · Z ${fmtc(any[2], 2)} mm`);
         } catch (e) { dlg.set('n', '!' + e.message); dlg.okEnabled(false); }
       } else dlg.set('n', m === 'body' && this.ref && ids.includes(this.ref) ? '!Vztažné těleso nemůže být mezi zarovnávanými' : '');
       for (const [id, e] of meshes) {
@@ -6139,7 +6157,7 @@ function startCenter(editIndex, f, preset) {
       styleBodies();
     },
     onBody(id) {
-      if (this.mode === 'face') return;
+      if (this.mode === 'face' || this.mode === 'edge') return;
       if (this.mode === 'body' && this.pick === 'ref') { this.ref = id; this.bodies.delete(id); this.pick = 'bodies'; this.update(); return; }
       if (this.all) return;
       if (this.bodies.has(id)) this.bodies.delete(id); else this.bodies.add(id);
@@ -6147,13 +6165,35 @@ function startCenter(editIndex, f, preset) {
       this.update();
     },
     faceUnder(ev) { const h = hitBodies(ev); return h ? faceAtHit(h) : null; },
+    edgeDesc(c) {
+      const s = c.seg, r6 = x => Math.round(x * 1e6) / 1e6;
+      if (s.kind === 'line') return { kind: 'line', a: s.line.p0.map(r6), b: s.line.p1.map(r6) };
+      if ((s.kind === 'arc' || s.kind === 'circle') && s.circle) return { kind: 'circ', c: s.circle.c.map(r6), ax: K.vnorm(s.circle.axis).map(r6) };
+      return null;
+    },
     onMove(ev) {
+      if (this.mode === 'edge') {
+        const e = pickEdge(ev), k = e ? e.id + ':' + e.si : '';
+        if (k !== (this.hoverEdge ? this.hoverEdge.id + ':' + this.hoverEdge.si : '')) { this.hoverEdge = e; this.update(); }
+        dom.style.cursor = e ? 'pointer' : ''; return;
+      }
       if (this.mode !== 'face') { dom.style.cursor = hitBodies(ev) ? 'pointer' : ''; return; }
       const fc = this.faceUnder(ev), same = (a, b) => faceKey(a) === faceKey(b);
       if (!same(fc, this.hoverFace)) { this.hoverFace = fc; this.update(); }
       dom.style.cursor = fc ? 'pointer' : '';
     },
     onClick(ev) {
+      if (this.mode === 'edge') {
+        const e = pickEdge(ev); if (!e) return;
+        const d = this.edgeDesc(e); if (!d) { toast('Tuto hranu nelze použít – vyberte přímou nebo kruhovou hranu.'); return; }
+        if (this.pick === 'src') { this.src = d; this.srcEdge = e.seg.pts; this.body = e.id; this.pick = 'dst'; if (this.dst && this.dstBody === e.id) { this.dst = null; this.dstEdge = null; } }
+        else {
+          if (e.id === this.body) { toast('Cílová hrana musí patřit jinému tělesu.'); return; }
+          if (this.src && this.src.kind !== d.kind) { toast(this.src.kind === 'line' ? 'K přímé hraně vyberte přímou hranu.' : 'Ke kruhové hraně vyberte kruhovou hranu.'); return; }
+          this.dst = d; this.dstEdge = e.seg.pts; this.dstBody = e.id;
+        }
+        this.hoverEdge = null; this.update(); return;
+      }
       if (this.mode !== 'face') { const h = hitBodies(ev); if (h) this.onBody(h.object.userData.bodyId); return; }
       const fc = this.faceUnder(ev);
       if (!fc) { if (hitBodies(ev)) toast('Tuto plochu nelze vybrat samostatně (zakřivená plocha, která není válcem).'); return; }

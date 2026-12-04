@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 2.78
+
+- **Zarovnat k hraně** – nový režim nástroje Zarovnat: přímou hranu tělesa na přímou hranu jiného tělesa (natočí rovnoběžně a srovná středy, začátky nebo konce hran, případně jen přisune na přímku) a kruhovou hranu na kruhovou (soustředně, s mezerou v ose). Otočit opačně obrátí směr.
+
 ## Beta 2.77
 
 - **Barevný model do sliceru** – Otevřít ve sliceru i Export 3MF posílají barvy: každá barva je jeden filament, obarvené plochy jsou v 3MF jako vícebarevné malování pro PrusaSlicer, Bambu Studio a OrcaSlicer (plus standardní barvy 3MF). Dialog vypíše, který filament má jakou barvu; volbou Poslat barvy jde vypnout. Plochy rozdělené nástrojem Rozdělit plochu se exportují po částech.

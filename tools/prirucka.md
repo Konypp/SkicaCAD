@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 2.77, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 2.78, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -134,7 +134,7 @@ Základní tvary umístíte klepnutím do pohledu nebo manipulátorem, rozměry 
 | Přesunout | M | posun nebo otočení manipulátorem či čísly; volba Vytvořit kopie (počet, směr, rozestup) |
 | Otočit | R | úhly kolem X, Y, Z, rychlá tlačítka, střed otáčení, Položit na podložku, Plochou dolů |
 | Měřítko | – | změna velikosti se zachováním poměru nebo po osách, měřítkem nebo rozměry v mm; střed změny spodní plocha, střed výběru nebo počátek |
-| Zarovnat | – | zarovná tělesa k počátku, k jinému tělesu nebo plochou na plochu (s mezerou, vystředěním); osa Z položit na podložku, vycentrovat nebo neměnit |
+| Zarovnat | – | zarovná tělesa k počátku, k jinému tělesu plochou na plochu (s mezerou, vystředěním) nebo hranou na hranu – přímou na přímou (natočí rovnoběžně a srovná středy, začátky nebo konce hran) a kruhovou na kruhovou (soustředně, s mezerou v ose); osa Z položit na podložku, vycentrovat nebo neměnit |
 | Plochy | G | režim práce se stěnami, viz kapitola 7 |
 | Zrcadlit | – | zrcadlení přes rovinu YZ, XZ nebo XY, volitelně Spojit s originálem |
 | Pole | – | kruhové (osa, počet, celkový úhel) nebo obdélníkové (počet a rozteč v X a Y) |
