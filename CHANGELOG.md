@@ -1,5 +1,10 @@
 # Changelog
 
+## Beta 2.80
+
+- **Render – model se už neztrácí v pozadí**: hlavní světlo svítí z boku a nové zadní světlo zvýrazní okraje, menší přesvícení barev, pozadí s jemnou vinětou. Nové pozadí **Automatické** (výchozí) volí šedé pod světlé modely a světlé pod tmavé či barevné; přibylo pozadí Šedé. Nová volba **Obrys modelu** (tenký / výrazný) obtáhne obrys modelu, i v obrázcích a videích.
+- **Uložit video** – otáčející se model jako **MP4** (1080 × 1080, Full HD, na výšku pro Reels/TikTok, 1280 × 720; 30 snímků/s) nebo **GIF** (360–640 px, přehrává se dokola). Jedna nebo dvě otáčky, nebo kývání ±30°, délka 2–20 s; světlo se otáčí s modelem jako na otočném stolku.
+
 ## Beta 2.79
 
 - **Simulace – Pohyb a kolize: táhlo v pohledu** – tělesy pohnete přímo myší nebo prstem: při posunu šipkou podél osy, při otáčení obloukem kolem osy, libovolně daleko i mimo rozsah Od–Do (otáčet jde i přes 360°). Nové pole Poloha ukazuje a přijímá přesnou hodnotu v mm nebo stupních; posuvník se jmenuje V rozsahu Od–Do. Kolize se ukazují průběžně.

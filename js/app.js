@@ -118,6 +118,7 @@ const ICONS = {
   rface: '<path class="b" d="M3 9l9-5 9 5-9 5z"/><path d="M3 9l9-5 9 5-9 5zM3 9v7l9 5 9-5V9M12 14v7"/><path class="o" d="M12 14 3 9v7l9 5z" opacity=".7"/>',
   rscene: '<circle class="o" cx="12" cy="9" r="3.5"/><path d="M12 2v2M12 14v2M5 9H3M21 9h-2M7 4l1.4 1.4M17 4l-1.4 1.4M7 14l1.4-1.4M17 14l-1.4-1.4M3 20h18M6 22h12"/>',
   rturn: '<path class="b" d="M8 9h8v7H8z"/><path d="M8 9h8v7H8zM4 12a8 4 0 0 0 14 3M20 12a8 4 0 0 0-14-3M18 15l.5 2.5M18 15l2.4-.6"/>',
+  rvideo: '<path class="b" d="M3 6h13v12H3z"/><path d="M3 6h13v12H3zM16 10l5-3v10l-5-3"/><path class="o" d="M8 9.5v5l4-2.5z"/>',
   rshot: '<path class="b" d="M3 7h4l2-3h6l2 3h4v13H3z"/><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle class="o" cx="12" cy="13" r="3.8"/><circle cx="12" cy="13" r="3.8"/>',
   texture: '<path class="b" d="M6 5h12v14H6z"/><path d="M6 5h12v14H6z"/><circle cx="9" cy="8.5" r="1.3"/><circle cx="14.5" cy="8" r="1.6"/><circle cx="11.5" cy="12.5" r="1.5"/><circle cx="8.5" cy="16" r="1.2"/><circle cx="15" cy="15.5" r="1.4"/>',
   thread: '<path class="b" d="M8 4h8v16H8z"/><path d="M8 4h8v16H8z"/><path d="M8 7.5 16 6M8 11 16 9.5M8 14.5 16 13M8 18 16 16.5"/><path d="M5 4v16" stroke-dasharray="2 2" opacity=".6"/>',
@@ -797,6 +798,7 @@ function render() {
   if (typeof syncFaceBar === 'function') syncFaceBar();
   if (sk) { const fg = G.skwork.getObjectByName('fine'); if (fg) fg.visible = 10 / worldPerPx(controls.target) > 90; }
   renderer.render(scene, c);
+  if (renderOn) rOutlinePass(c, renderer.getPixelRatio());
   renderCube();
   if (sk) { updateDimLabel(); updateSegLabels(); } else if (segLabelsOn) updateSegLabels();
   updateSketchDims();
@@ -1331,7 +1333,7 @@ function facePie(x, y) {
 
 /* short help for every tool: shown as the button's tooltip (with its name and key) */
 const TOOL_TIPS = {
-  rpaint: 'Barva a materiál tělesa (matný či lesklý plast, kov, pryž, průhledný) pro vzhled a obrázek modelu', rface: 'Obarví jednotlivé plochy, třeba části pro vícebarevný tisk', rscene: 'Pozadí, osvětlení, jas a stín pod modelem', rturn: 'Model se pomalu otáčí dokola', rshot: 'Uloží obrázek PNG z aktuálního pohledu ve zvoleném rozlišení',
+  rpaint: 'Barva a materiál tělesa (matný či lesklý plast, kov, pryž, průhledný) pro vzhled a obrázek modelu', rface: 'Obarví jednotlivé plochy, třeba části pro vícebarevný tisk', rscene: 'Pozadí, osvětlení, jas a stín pod modelem', rturn: 'Model se pomalu otáčí dokola', rshot: 'Uloží obrázek PNG z aktuálního pohledu ve zvoleném rozlišení', rvideo: 'Uloží video MP4 nebo GIF s otáčejícím se modelem',
   sketch: 'Nakreslí 2D profil na rovinu nebo rovnou plochu tělesa; z něj pak vznikne těleso', extrude: 'Vysune uzavřený profil skici do tělesa, nebo ho vyřízne z tělesa',
   revolve: 'Otočí profil skici kolem osy (čára skici nebo osa X / Y / Z)', thread: 'Vnější nebo vnitřní závit na válcové ploše, s vůlí pro tisk',
   texture: 'Vzor na povrchu válce nebo rovné plochy (kamínky, šestiúhelníky, žebra…), nebo motiv ze skici', box: 'Kvádr zadaných rozměrů', cylinder: 'Válec', sphere: 'Koule', cone: 'Kužel nebo komolý kužel', torus: 'Prstenec (torus)',
@@ -1381,7 +1383,7 @@ const RIBBON = {
   render: [
     ['Barvy', [['rpaint', 'Barva tělesa'], ['rface', 'Barva plochy']]],
     ['Scéna', [['rscene', 'Prostředí'], ['rturn', 'Otáčet']]],
-    ['Výstup', [['rshot', 'Uložit obrázek']]]
+    ['Výstup', [['rshot', 'Uložit obrázek'], ['rvideo', 'Uložit video']]]
   ],
   sketch: [
     ['Vytvořit', [['line', 'Čára', 'L'], ['spline', 'Křivka', 'K'], ['rect', 'Obdélník', 'R'], ['circle', 'Kružnice', 'C'],
@@ -1455,6 +1457,7 @@ function runCommand(id) {
     case 'rscene': startRenderScene(); break;
     case 'rturn': rTurn = !rTurn; controls.autoRotate = false; renderRibbon(); requestRender(); break;
     case 'rshot': startRenderShot(); break;
+    case 'rvideo': startRenderVideo(); break;
     case 'sketch': startSketchCmd(); break;
     case 'extrude': startExtrude(); break;
     case 'box': case 'cylinder': case 'sphere': case 'cone': case 'torus': startPrimitive(id); break;
@@ -10014,7 +10017,7 @@ if (window.I18N) I18N.onChange(() => syncMenu());
 /* ================= RENDER: colours, materials, light and a picture of the model ================= */
 /* doc.looks keeps it all with the design: b = colour and material of each body, f = painted faces (a point on the face and
    its normal, so the paint finds its face again after the model changes), s = the scene (background, light, shadow) */
-const R_CMDS = ['rpaint', 'rface', 'rscene', 'rturn', 'rshot'];
+const R_CMDS = ['rpaint', 'rface', 'rscene', 'rturn', 'rshot', 'rvideo'];
 const R_SWATCH = [['#f4f4f2', 'Bílá'], ['#1d1e20', 'Černá'], ['#8a8f96', 'Šedá'], ['#c4c8cc', 'Stříbrná'], ['#d32f2f', 'Červená'], ['#f57c00', 'Oranžová'],
   ['#fbc02d', 'Žlutá'], ['#2e9d4f', 'Zelená'], ['#0097a7', 'Tyrkysová'], ['#1e63c4', 'Modrá'], ['#7b3fb5', 'Fialová'], ['#e75a9a', 'Růžová'],
   ['#7a5233', 'Hnědá'], ['#d8c3a0', 'Béžová'], ['#c9a227', 'Zlatá']];
@@ -10027,12 +10030,22 @@ const R_FIN = {
   clear: { label: 'Průhledný', r: 0.08, cc: 1, ccr: 0.05, clear: true }
 };
 const R_LIGHTS = {
-  studio: { label: 'Studio', room: 0x6b7078, key: [0xffffff, 2.1, 48], fill: 0.25, hemi: 0.18, env: 0.8, shadow: 0.3, panels: [[0, 75, 3.2, 2.4], [0, 35, 5, 2.2], [150, 25, 2.2, 1.8], [250, 20, 1.2, 1.6]] },
-  soft: { label: 'Měkké', room: 0xb4b8be, key: [0xffffff, 0.9, 72], fill: 0.45, hemi: 0.45, env: 1.15, shadow: 0.18, panels: [[0, 85, 3, 5], [0, 40, 2, 3], [180, 40, 2, 3]] },
-  contrast: { label: 'Kontrastní', room: 0x24262a, key: [0xffffff, 2.6, 30], fill: 0.1, hemi: 0.06, env: 0.9, shadow: 0.42, panels: [[0, 30, 6, 1.6], [170, 15, 2.5, 1]] },
-  warm: { label: 'Teplé (západ slunce)', room: 0x3d4a5e, key: [0xffc58a, 2.4, 18], fill: 0.18, hemi: 0.16, env: 0.95, shadow: 0.34, panels: [[0, 18, 5, 2.2, 0xffc58a], [180, 60, 1.2, 3, 0x9db8e8]] }
+  /* key: colour, strength, height (°); rim: the light from behind that draws the outline of the model against the background */
+  studio: { label: 'Studio', room: 0x5d626a, key: [0xffffff, 1.85, 42], rim: [0xffffff, 1.3], fill: 0.12, hemi: 0.08, env: 0.42, shadow: 0.42, panels: [[0, 75, 3.2, 2.2], [0, 35, 5, 2], [150, 25, 2.2, 1.4], [250, 20, 1.2, 1.2]] },
+  soft: { label: 'Měkké', room: 0x9da2a9, key: [0xffffff, 1.2, 62], rim: [0xffffff, 0.8], fill: 0.24, hemi: 0.22, env: 0.6, shadow: 0.3, panels: [[0, 85, 3, 4], [0, 40, 2, 2.4], [180, 40, 2, 2.4]] },
+  contrast: { label: 'Kontrastní', room: 0x1e2023, key: [0xffffff, 2.4, 30], rim: [0xffffff, 2], fill: 0.05, hemi: 0.04, env: 0.45, shadow: 0.55, panels: [[0, 30, 6, 1.6], [170, 15, 2.5, 1.2]] },
+  warm: { label: 'Teplé (západ slunce)', room: 0x3d4a5e, key: [0xffc58a, 2.7, 20], rim: [0x9db8e8, 1.7], fill: 0.12, hemi: 0.12, env: 0.6, shadow: 0.45, panels: [[0, 18, 5, 2.2, 0xffc58a], [180, 60, 1.2, 3, 0x9db8e8]] }
 };
-const R_BG = [['light', 'Světlé'], ['white', 'Bílé'], ['dark', 'Tmavé'], ['none', 'Žádné']];
+const R_BG = [['auto', 'Automatické (podle barvy modelu)'], ['light', 'Světlé'], ['grey', 'Šedé'], ['white', 'Bílé'], ['dark', 'Tmavé'], ['none', 'Žádné (průhledné)']];
+const R_BG_GRAD = { light: ['#f5f6f8', '#cbd0d7'], grey: ['#8c95a1', '#474e58'], dark: ['#3b4048', '#111316'] };
+const R_OUTLINE = [['none', 'Bez obrysu'], ['thin', 'Tenký'], ['bold', 'Výrazný']];
+/* Automatické pozadí: a light model goes on a grey ground, a dark or strongly coloured one on a light ground */
+function rModelLum() {
+  let t = 0, n = 0;
+  for (const b of cur.bodies) { if (!isVis(b.id) || !bodiesVisible()) continue; const c = linCol(bodyLook(b.id).c); t += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; n++; }
+  return n ? t / n : 0.5;
+}
+const rBgKind = S => (S.bg === 'auto' || !S.bg ? (rModelLum() > 0.3 ? 'grey' : 'light') : S.bg);
 const R_DEF_BODY = { c: '#b3b9c2', m: 'pla' };
 const rColorName = c => { const h = String(c).toLowerCase(), s = R_SWATCH.find(x => x[0] === h); return s ? s[1] : h === R_DEF_BODY.c ? 'Šedá' : h; };
 function ensureLooks() {
@@ -10040,7 +10053,7 @@ function ensureLooks() {
   const L = doc.looks; if (!L.b) L.b = {}; if (!Array.isArray(L.f)) L.f = []; if (!L.s) L.s = {};
   return L;
 }
-const rs = () => Object.assign({ bg: 'light', light: 'studio', rot: 30, exp: 100, shadow: true, edges: false }, (doc.looks && doc.looks.s) || {});
+const rs = () => Object.assign({ bg: 'auto', light: 'studio', rot: 30, exp: 100, shadow: true, edges: false, outline: 'none' }, (doc.looks && doc.looks.s) || {});
 const bodyLook = id => Object.assign({}, R_DEF_BODY, (doc.looks && doc.looks.b && doc.looks.b[id]) || {});
 const linCol = c => new THREE.Color(c).convertSRGBToLinear();
 function makeRMat(L, front) {
@@ -10051,7 +10064,7 @@ function makeRMat(L, front) {
   if (F.clear) { m.transparent = true; m.opacity = 0.45; m.depthWrite = false; }
   return m;
 }
-let rEnv = null, rEnvKey = '', rSun = null, rGround = null, rFaces = null, rFaceKey = '', rBgTex = null, rBgKey = '', rQuiet = false;
+let rRim = null, rSpin = 0, rR = 20, rEnv = null, rEnvKey = '', rSun = null, rGround = null, rFaces = null, rFaceKey = '', rBgTex = null, rBgKey = '', rQuiet = false;
 const rPolyIds = new WeakMap(); let rPolyN = 0;
 const rPolyId = p => { if (!rPolyIds.has(p)) rPolyIds.set(p, ++rPolyN); return rPolyIds.get(p); };
 /* the surroundings the materials reflect: a room with soft light panels (made once per light set-up, turned with the light) */
@@ -10060,7 +10073,7 @@ function rMakeEnv(P, rot) {
   es.add(new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.MeshBasicMaterial({ color: P.room, side: THREE.BackSide })));
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(P.room).multiplyScalar(0.55) })); fl.position.z = -4.9; es.add(fl);
   for (const [az, el, size, it, col] of P.panels) {
-    const a = (az + rot - 120) * D2R, e = el * D2R, m = new THREE.Mesh(new THREE.PlaneGeometry(size, size * 0.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(col || 0xffffff).multiplyScalar(it), side: THREE.DoubleSide }));
+    const a = (az + rot - 161) * D2R, e = el * D2R, m = new THREE.Mesh(new THREE.PlaneGeometry(size, size * 0.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(col || 0xffffff).multiplyScalar(it), side: THREE.DoubleSide }));
     m.position.set(4.5 * Math.cos(e) * Math.cos(a), 4.5 * Math.cos(e) * Math.sin(a), 4.5 * Math.sin(e)); m.lookAt(0, 0, 0); es.add(m);
   }
   const rt = pm.fromScene(es, 0.04); pm.dispose();
@@ -10068,9 +10081,12 @@ function rMakeEnv(P, rot) {
   return rt.texture;
 }
 function rGradient(top, bottom) {
-  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
   const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, top); gr.addColorStop(1, bottom);
-  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  /* a soft vignette: the corners a little darker, so the eye stays on the model */
+  const vg = g.createRadialGradient(128, 118, 40, 128, 128, 190); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.16)');
+  g.fillStyle = vg; g.fillRect(0, 0, 256, 256);
   const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
 }
 function setRenderMode(on) {
@@ -10082,13 +10098,14 @@ function setRenderMode(on) {
       rSun.shadow.mapSize.set(2048, 2048); rSun.shadow.bias = -0.0004; rSun.shadow.normalBias = 0.02; rSun.shadow.radius = 4;
       rGround = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.3 })); rGround.receiveShadow = true; noRay(rGround);
       rFaces = new THREE.Group();
+      rRim = new THREE.DirectionalLight(0xffffff, 1.2);
     }
     renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.needsUpdate = true;
-    scene.add(rSun, rSun.target, rGround, rFaces);
+    scene.add(rSun, rSun.target, rGround, rFaces, rRim, rRim.target);
     if (faceMode) setFaceMode(false);
   } else {
-    scene.remove(rSun, rSun.target, rGround, rFaces); clearGroup(rFaces); rFaceKey = '';
+    scene.remove(rSun, rSun.target, rGround, rFaces, rRim, rRim.target); clearGroup(rFaces); rFaceKey = '';
     renderer.outputEncoding = THREE.LinearEncoding; renderer.toneMapping = THREE.NoToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = false;
     scene.environment = null; scene.background = null; hemi.intensity = 0.75; sun.intensity = 0.8;
     rTurn = false; controls.autoRotate = false;
@@ -10104,13 +10121,13 @@ function renderSceneSync() {
   const ek = S.light + ':' + Math.round(rot);
   if (ek !== rEnvKey) { if (rEnv) rEnv.dispose(); rEnv = rMakeEnv(P, rot); rEnvKey = ek; }
   scene.environment = rEnv;
-  if (S.bg !== rBgKey) {
+  const bgk = rBgKind(S);
+  if (bgk !== rBgKey) {
     if (rBgTex) { rBgTex.dispose(); rBgTex = null; }
-    if (S.bg === 'light') rBgTex = rGradient('#f6f7f9', '#d5d9df');
-    else if (S.bg === 'dark') rBgTex = rGradient('#3b4048', '#131518');
-    rBgKey = S.bg;
+    if (R_BG_GRAD[bgk]) rBgTex = rGradient(...R_BG_GRAD[bgk]);
+    rBgKey = bgk;
   }
-  scene.background = S.bg === 'white' ? new THREE.Color(0xffffff) : rBgTex;
+  scene.background = bgk === 'white' ? new THREE.Color(0xffffff) : rBgTex;
   renderer.toneMappingExposure = Math.max(0.2, (Number(S.exp) || 100) / 100);
   hemi.intensity = P.hemi; sun.intensity = P.fill;
   rSun.color.set(P.key[0]); rSun.intensity = P.key[1];
@@ -10118,10 +10135,15 @@ function renderSceneSync() {
   const box = new THREE.Box3();
   for (const e of meshes.values()) { if (!e.mesh.visible) continue; e.mesh.geometry.computeBoundingBox(); box.union(e.mesh.geometry.boundingBox); }
   if (box.isEmpty()) box.set(new V3(-20, -20, 0), new V3(20, 20, 20));
-  const sp = box.getBoundingSphere(new THREE.Sphere()), R = Math.max(sp.radius, 5), a = rot * D2R, el = P.key[2] * D2R;
-  const az = a - 120 * D2R, d = new V3(Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)); /* 30° = from the front left */
+  const sp = box.getBoundingSphere(new THREE.Sphere()), R = Math.max(sp.radius, 5), a = (rot + rSpin) * D2R, el = P.key[2] * D2R; rR = R;
+  /* the key light from the side (30° = from the left of the usual view), so the faces of the model differ in light */
+  const az = a - 161 * D2R, d = new V3(Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el));
   rSun.position.copy(sp.center).addScaledVector(d, R * 4); rSun.target.position.copy(sp.center); rSun.target.updateMatrixWorld();
-  rSun.shadow.normalBias = R * 0.003; rSun.shadow.bias = -0.0005;
+  const ra = az + 165 * D2R, re = 28 * D2R;
+  rRim.color.set(P.rim[0]); rRim.intensity = P.rim[1];
+  rRim.position.copy(sp.center).add(new V3(Math.cos(re) * Math.cos(ra), Math.cos(re) * Math.sin(ra), Math.sin(re)).multiplyScalar(R * 4)); rRim.target.position.copy(sp.center); rRim.target.updateMatrixWorld();
+
+  rSun.shadow.normalBias = R * 0.005; rSun.shadow.bias = -0.001;
   const ext = R * 1.4 / Math.max(0.25, Math.sin(el)), sc = rSun.shadow.camera; sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.near = R * 0.5; sc.far = R * 4 + ext * 2; sc.updateProjectionMatrix();
   rSun.castShadow = !!S.shadow; rGround.visible = !!S.shadow; rGround.material.opacity = P.shadow;
   rGround.position.set(sp.center.x, sp.center.y, box.min.z - 0.02); rGround.scale.set(R * 12, R * 12, 1);
@@ -10135,6 +10157,41 @@ function styleRenderBody(id, e) {
   e.rmat.emissive.copy(mark ? (sel.has(id) ? tok.accent : tok['accent-hover']) : new THREE.Color(0)).multiplyScalar(mark ? (sel.has(id) ? 0.22 : 0.12) : 0);
   if (e.facets) e.facets.visible = false;
   e.edges.visible = !!S.edges; e.edges.material.color.copy(new THREE.Color(L.c).multiplyScalar(0.35)); e.edges.material.transparent = true; e.edges.material.opacity = 0.6;
+}
+/* the outline: the bodies drawn white on black into a mask, then a ring a few pixels wide round the mask laid over the
+   picture (only the outer contour, so the model stands out from the background whatever their colours) */
+let rMaskRT = null, rMaskMat = null, rOutQuad = null, rOutCam = null;
+function rOutlinePx() { const S = rs(); return S.outline === 'bold' ? 4 : S.outline === 'thin' ? 2 : 0; }
+function rOutlinePass(c, scale = 1) {
+  const px = rOutlinePx() * scale; if (!px) return;
+  const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
+  if (!rMaskRT) {
+    rMaskRT = new THREE.WebGLRenderTarget(sz.x, sz.y); rMaskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, toneMapped: false });
+    rOutCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    rOutQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+      uniforms: { tMask: { value: null }, px: { value: new THREE.Vector2() }, r: { value: 2 }, color: { value: new THREE.Color() } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D tMask; uniform vec2 px; uniform float r; uniform vec3 color; varying vec2 vUv;' +
+        'void main() { float c = texture2D(tMask, vUv).r, m = 0.0;' +
+        ' for (int i = 0; i < 16; i++) { float a = float(i) * 0.3926991; vec2 d = vec2(cos(a), sin(a)) * px;' +
+        '  m = max(m, texture2D(tMask, vUv + d * r).r); m = max(m, texture2D(tMask, vUv + d * r * 0.5).r); }' +
+        ' float o = clamp(m - c, 0.0, 1.0); if (o <= 0.0) discard; gl_FragColor = vec4(color, o * 0.9); }' }));
+    rOutQuad.frustumCulled = false;
+  }
+  if (rMaskRT.width !== sz.x || rMaskRT.height !== sz.y) rMaskRT.setSize(sz.x, sz.y);
+  const bg = scene.background, env = scene.environment, gv = rGround.visible, hidden = [];
+  for (const e of meshes.values()) if (e.edges.visible) { e.edges.visible = false; hidden.push(e.edges); }
+  for (const o of [G.overlay, G.preview, transform]) if (o.visible) { o.visible = false; hidden.push(o); }
+  scene.background = null; scene.environment = null; rGround.visible = false; scene.overrideMaterial = rMaskMat;
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), sh = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(rMaskRT); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, c);
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca);
+  scene.overrideMaterial = null; scene.background = bg; scene.environment = env; rGround.visible = gv; renderer.shadowMap.autoUpdate = sh;
+  hidden.forEach(o => { o.visible = true; });
+  const U = rOutQuad.material.uniforms; U.tMask.value = rMaskRT.texture; U.px.value.set(1 / sz.x, 1 / sz.y); U.r.value = px;
+  U.color.value.set(rBgKind(rs()) === 'dark' ? 0xe4e8ee : 0x111418);
+  const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(rOutQuad, rOutCam); renderer.autoClear = ac;
 }
 /* a painted face: the face of that body that holds the stored point (its normal must match too) */
 function rPointIn(P, p) {
@@ -10266,17 +10323,18 @@ function startRenderScene() {
     rtool: true, looks: doc.looks,
     init() {
       openDialog({ title: 'Prostředí', icon: 'rscene', fields: [
-        { k: 'seg', id: 'bg', label: 'Pozadí', options: R_BG, value: S.bg },
+        { k: 'opt', id: 'bg', label: 'Pozadí', options: R_BG, value: S.bg },
         { k: 'opt', id: 'light', label: 'Osvětlení', options: Object.entries(R_LIGHTS).map(([k, P]) => [k, P.label]), value: S.light },
         { k: 'num', id: 'rot', label: 'Natočení světla', unit: '°', range: [0, 360, 5], value: S.rot },
         { k: 'num', id: 'exp', label: 'Jas', unit: '%', range: [40, 200, 5], value: S.exp },
         { k: 'chk', id: 'shadow', label: 'Stín pod modelem', value: S.shadow },
+        { k: 'opt', id: 'outline', label: 'Obrys modelu', options: R_OUTLINE, value: S.outline },
         { k: 'chk', id: 'edges', label: 'Zvýraznit hrany', value: S.edges }],
       onChange: () => this.apply() });
     },
     apply() {
       const rot = dlg.get('rot'), exp = dlg.get('exp');
-      doc.looks.s = { bg: dlg.get('bg'), light: dlg.get('light'), rot: isFinite(rot) ? ((rot % 360) + 360) % 360 : 30, exp: isFinite(exp) ? Math.max(20, Math.min(300, exp)) : 100, shadow: dlg.get('shadow'), edges: dlg.get('edges') };
+      doc.looks.s = { bg: dlg.get('bg'), light: dlg.get('light'), rot: isFinite(rot) ? ((rot % 360) + 360) % 360 : 30, exp: isFinite(exp) ? Math.max(20, Math.min(300, exp)) : 100, shadow: dlg.get('shadow'), edges: dlg.get('edges'), outline: dlg.get('outline') };
       styleBodies();
     },
     restored() { doc.looks = this.looks; this.apply(); },
@@ -10306,6 +10364,249 @@ function startRenderShot() {
   };
   beginCmd(c); c.init();
 }
+/* ---------- Uložit video: the model turning round, as MP4 / WebM (MediaRecorder) or GIF (own encoder) ---------- */
+const R_VSIZE = [['1080x1080', '1080 × 1080 (čtverec)'], ['1920x1080', '1920 × 1080 (Full HD)'], ['1080x1920', '1080 × 1920 (na výšku, Reels/TikTok)'], ['1280x720', '1280 × 720']];
+const R_GSIZE = [['480x480', '480 × 480'], ['640x480', '640 × 480'], ['360x360', '360 × 360'], ['640x640', '640 × 640']];
+const R_MOVES = [['turn', 'Jedna otáčka'], ['turn2', 'Dvě otáčky'], ['swing', 'Kývání ±30°']];
+/* the MediaRecorder way, where WebCodecs are missing */
+function rRecorderType() {
+  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return null;
+  for (const t of ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4']) if (MediaRecorder.isTypeSupported(t)) return { type: t, ext: 'mp4', label: 'MP4' };
+  for (const t of ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']) if (MediaRecorder.isTypeSupported(t)) return { type: t, ext: 'webm', label: 'WebM' };
+  return null;
+}
+function rVideoType() {
+  if (typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined') return { type: 'video/mp4', ext: 'mp4', label: 'MP4', wc: true };
+  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return null;
+  for (const t of ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4']) if (MediaRecorder.isTypeSupported(t)) return { type: t, ext: 'mp4', label: 'MP4' };
+  for (const t of ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']) if (MediaRecorder.isTypeSupported(t)) return { type: t, ext: 'webm', label: 'WebM' };
+  return null;
+}
+function startRenderVideo() {
+  const vt = rVideoType(), st = settings.rVideo || {};
+  const c = {
+    rtool: true, fmt: vt ? (st.fmt || 'video') : 'gif',
+    init() {
+      openDialog({ title: 'Uložit video', icon: 'rvideo', fields: [
+        { k: 'seg', id: 'fmt', label: 'Formát', options: [...(vt ? [['video', vt.label]] : []), ['gif', 'GIF']], value: this.fmt },
+        { k: 'opt', id: 'size', label: 'Velikost', options: this.fmt === 'gif' ? R_GSIZE : R_VSIZE, value: this.fmt === 'gif' ? (st.gsize || '480x480') : (st.vsize || '1080x1080') },
+        { k: 'opt', id: 'move', label: 'Pohyb', options: R_MOVES, value: st.move || 'turn' },
+        { k: 'num', id: 'dur', label: 'Délka', unit: 's', range: [2, 20, 1], value: st.dur || 6 },
+        { k: 'chk', id: 'rev', label: 'Otáčet opačně', value: !!st.rev },
+        { k: 'note', id: 'n' }],
+      onChange: id => { if (id === 'fmt') { this.fmt = dlg.get('fmt'); dlg.setOptions('size', this.fmt === 'gif' ? R_GSIZE : R_VSIZE, this.fmt === 'gif' ? (st.gsize || '480x480') : (st.vsize || '1080x1080')); } this.note(); } });
+      dlg.okLabel('Vytvořit'); this.note();
+    },
+    note() {
+      const gif = this.fmt === 'gif';
+      dlg.set('n', (gif ? 'GIF se přehraje dokola všude (i v e-mailu a chatu), ale má jen 256 barev a větší soubor; vhodný do 640 px.' : `Video ${vt ? vt.label : ''} z aktuálního pohledu, 30 snímků za sekundu.`) + ' Světlo se otáčí s modelem jako na otočném stolku. Pozadí a světlo nastavíte v Prostředí.' + (!vt && !gif ? '' : !vt ? ' Tento prohlížeč video neumí nahrát, zbývá GIF.' : ''));
+    },
+    ok() {
+      const v = { fmt: this.fmt, move: dlg.get('move'), dur: Math.max(2, Math.min(20, dlg.get('dur') || 6)), rev: !!dlg.get('rev') };
+      if (this.fmt === 'gif') v.gsize = dlg.get('size'); else v.vsize = dlg.get('size');
+      settings.rVideo = { ...st, ...v }; saveSettings();
+      const [W, H] = dlg.get('size').split('x').map(Number);
+      endCmd(true);
+      rMakeVideo({ ...v, W, H, vt });
+      return null;
+    }
+  };
+  beginCmd(c); c.init();
+}
+/* the camera and the lights turned about the vertical axis through the view's target */
+function rVideoRig(W, H) {
+  const c0 = cam(), c = c0.clone();
+  if (isOrtho) { const h = (c0.top - c0.bottom) / 2, mx = (c0.left + c0.right) / 2; c.left = mx - h * W / H; c.right = mx + h * W / H; }
+  else c.aspect = W / H;
+  c.updateProjectionMatrix();
+  const tg = controls.target.clone(), off = c0.position.clone().sub(tg);
+  return { c, at: deg => { const a = deg * D2R, o = off.clone().applyAxisAngle(new V3(0, 0, 1), a); c.position.copy(tg).add(o); c.up.set(0, 0, 1); c.lookAt(tg); rSpin = deg; } };
+}
+const rMoveDeg = (o, t) => (o.rev ? -1 : 1) * (o.move === 'swing' ? 30 * Math.sin(2 * Math.PI * t) : o.move === 'turn2' ? 720 * t : 360 * t);
+async function rMakeVideo(o) {
+  const busy = $('#busy'), pr = renderer.getPixelRatio(), vw = vp.clientWidth, vh = vp.clientHeight, hide = [G.overlay, G.preview, transform], was = hide.map(x => x.visible);
+  let cancel = false;
+  const show = t => { busy.innerHTML = ''; busy.append(document.createTextNode(t + ' ')); const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Zrušit'; b.onclick = () => { cancel = true; }; busy.append(b); busy.hidden = false; };
+  const rig = rVideoRig(o.W, o.H), wasTurn = rTurn; rTurn = false;
+  const restore = () => {
+    rSpin = 0; rTurn = wasTurn; hide.forEach((x, i) => { x.visible = was[i]; }); rQuiet = false;
+    renderer.setPixelRatio(pr); if (vw && vh) renderer.setSize(vw, vh); busy.hidden = true; busy.textContent = '';
+    styleBodies(); render();
+  };
+  rQuiet = true; styleBodies(); hide.forEach(x => { x.visible = false; });
+  const frame = (deg, w, h, k = 1) => { rig.at(deg); renderSceneSync(); renderFrame(); renderer.render(scene, rig.c); rOutlinePass(rig.c, k * Math.max(1, Math.min(w, h) / 700)); };
+  try {
+    if (o.fmt === 'gif') {
+      const fps = 20, n = Math.round(o.dur * fps), ss = 2, W = o.W, H = o.H;
+      renderer.setPixelRatio(1); renderer.setSize(W * ss, H * ss, false);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      const grab = t => { frame(rMoveDeg(o, t), W, H, ss); g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); g.drawImage(dom, 0, 0, W * ss, H * ss, 0, 0, W, H); return g.getImageData(0, 0, W, H).data; };
+      /* the palette from a few frames, then every frame mapped to it */
+      show('Připravuji barvy GIF…'); await new Promise(r => setTimeout(r, 30));
+      const samples = []; for (let k = 0; k < 8; k++) samples.push(grab(k / 8));
+      const pal = gifPalette(samples), enc = gifEncoder(W, H, pal, Math.round(100 / fps));
+      for (let i = 0; i < n; i++) {
+        if (cancel) throw new Error('cancel');
+        enc.frame(grab(i / n));
+        if (i % 3 === 0) { show(`Vytvářím GIF… ${Math.round(100 * i / n)} %`); await new Promise(r => setTimeout(r, 0)); }
+      }
+      restore();
+      saveFile(fileBase() + '.gif', new Blob([enc.end()], { type: 'image/gif' }), 'GIF uložen');
+    } else if (o.vt.wc && await rAvcConfig(o.W, o.H, 30)) {
+      const fps = 30, n = Math.round(o.dur * fps), W = o.W, H = o.H, cfg = await rAvcConfig(W, H, fps);
+      renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+      const samples = []; let avcC = null, err = null;
+      const ve = new VideoEncoder({ output: (ch, meta) => { if (meta && meta.decoderConfig && meta.decoderConfig.description) avcC = new Uint8Array(meta.decoderConfig.description instanceof ArrayBuffer ? meta.decoderConfig.description : meta.decoderConfig.description.buffer.slice(meta.decoderConfig.description.byteOffset, meta.decoderConfig.description.byteOffset + meta.decoderConfig.description.byteLength)); const d = new Uint8Array(ch.byteLength); ch.copyTo(d); samples.push({ data: d, key: ch.type === 'key' }); }, error: e => { err = e; } });
+      ve.configure(cfg);
+      for (let i = 0; i < n; i++) {
+        if (cancel || err) break;
+        frame(rMoveDeg(o, i / n), W, H);
+        const vf = new VideoFrame(dom, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        ve.encode(vf, { keyFrame: i % (fps * 2) === 0 }); vf.close();
+        while (ve.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 5));
+        if (i % 3 === 0) { show(`Vytvářím video… ${Math.round(100 * i / n)} %`); await new Promise(r => setTimeout(r, 0)); }
+      }
+      if (!cancel && !err) await ve.flush();
+      try { ve.close(); } catch (e) { /* closed already */ }
+      restore();
+      if (cancel) { toast('Vytváření zrušeno'); return; }
+      if (err || !avcC || !samples.length) { toast('Video se nepodařilo vytvořit.'); return; }
+      saveFile(fileBase() + '.mp4', new Blob([mp4Write(W, H, fps, avcC, samples)], { type: 'video/mp4' }), 'Video uloženo');
+    } else {
+      if (o.vt.wc) { const t = rRecorderType(); if (!t) throw new Error('novideo'); o.vt = t; }
+      const fps = 30, n = Math.round(o.dur * fps), W = o.W, H = o.H;
+      renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+      const stream = dom.captureStream(0), track = stream.getVideoTracks()[0];
+      const rec = new MediaRecorder(stream, { mimeType: o.vt.type, videoBitsPerSecond: Math.max(4e6, Math.min(16e6, W * H * fps * 0.2)) }), chunks = [];
+      rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      const done = new Promise(r => { rec.onstop = r; });
+      /* each frame is drawn while the recorder is paused and then recorded for exactly one frame's time,
+         so the video keeps its length even where drawing a frame takes longer than that */
+      rec.start(); rec.pause();
+      for (let i = 0; i <= n; i++) {
+        if (cancel) break;
+        frame(rMoveDeg(o, i / n), W, H);
+        rec.resume(); if (track.requestFrame) track.requestFrame();
+        const t1 = performance.now(); await new Promise(r => setTimeout(r, 1000 / fps));
+        while (performance.now() - t1 < 1000 / fps - 1) await new Promise(r => setTimeout(r, 1));
+        rec.pause();
+        if (i % 5 === 0) show(`Nahrávám video… ${Math.round(100 * i / n)} %`);
+      }
+      rec.resume();
+      rec.stop(); await done; track.stop();
+      restore();
+      if (cancel) { toast('Nahrávání zrušeno'); return; }
+      const blob = new Blob(chunks, { type: o.vt.type.split(';')[0] });
+      if (!blob.size) { toast('Video se nepodařilo nahrát.'); return; }
+      saveFile(fileBase() + '.' + o.vt.ext, blob, 'Video uloženo');
+    }
+  } catch (e) {
+    restore();
+    toast(e && e.message === 'cancel' ? 'Vytváření zrušeno' : 'Video se nepodařilo vytvořit.');
+  }
+}
+/* MP4 by WebCodecs: every frame gets its exact time, so the video has the right length however long drawing takes.
+   A small writer puts the H.264 frames into an MP4 file (ftyp, mdat, moov). */
+async function rAvcConfig(W, H, fps) {
+  if (typeof VideoEncoder === 'undefined') return null;
+  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.640033', 'avc1.42001f']) {
+    const cfg = { codec, width: W, height: H, bitrate: Math.max(4e6, Math.min(16e6, W * H * fps * 0.2)), framerate: fps, avc: { format: 'avc' } };
+    try { const r = await VideoEncoder.isConfigSupported(cfg); if (r && r.supported) return cfg; } catch (e) { /* try the next */ }
+  }
+  return null;
+}
+function mp4Write(W, H, fps, avcC, samples) {
+  const enc = new TextEncoder(), u32 = v => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255], u16 = v => [(v >> 8) & 255, v & 255];
+  const box = (type, ...parts) => { const body = parts.flatMap(p => (p instanceof Uint8Array ? [...p] : p)); return [...u32(body.length + 8), ...enc.encode(type), ...body]; };
+  const full = (type, v, f, ...parts) => box(type, [v, (f >> 16) & 255, (f >> 8) & 255, f & 255], ...parts);
+  const ts = fps * 100, n = samples.length, dur = n * 100, ms = Math.round(n * 1000 / fps);
+  const matrix = [...u32(0x10000), ...u32(0), ...u32(0), ...u32(0), ...u32(0x10000), ...u32(0), ...u32(0), ...u32(0), ...u32(0x40000000)];
+  const ftyp = box('ftyp', enc.encode('isom'), u32(512), enc.encode('isomiso2avc1mp41'));
+  const dataLen = samples.reduce((t, s) => t + s.data.length, 0), mdatHead = u32(dataLen + 8).concat([...enc.encode('mdat')]);
+  const mdatStart = ftyp.length + 8;
+  const avc1 = box('avc1', [0, 0, 0, 0, 0, 0], u16(1), new Array(16).fill(0), u16(W), u16(H), u32(0x480000), u32(0x480000), u32(0), u16(1), new Array(32).fill(0), u16(0x18), u16(0xffff), box('avcC', avcC));
+  const keys = []; samples.forEach((s, i) => { if (s.key) keys.push(i + 1); });
+  const stbl = box('stbl', full('stsd', 0, 0, u32(1), avc1), full('stts', 0, 0, u32(1), u32(n), u32(100)), full('stss', 0, 0, u32(keys.length), ...keys.map(u32)),
+    full('stsc', 0, 0, u32(1), u32(1), u32(n), u32(1)), full('stsz', 0, 0, u32(0), u32(n), ...samples.map(s => u32(s.data.length))), full('stco', 0, 0, u32(1), u32(mdatStart)));
+  const minf = box('minf', full('vmhd', 0, 1, [0, 0, 0, 0, 0, 0, 0, 0]), box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1))), stbl);
+  const mdia = box('mdia', full('mdhd', 0, 0, u32(0), u32(0), u32(ts), u32(dur), u16(0x55c4), u16(0)), full('hdlr', 0, 0, u32(0), enc.encode('vide'), u32(0), u32(0), u32(0), enc.encode('SkicaCAD\0')), minf);
+  const trak = box('trak', full('tkhd', 0, 3, u32(0), u32(0), u32(1), u32(0), u32(ms), u32(0), u32(0), u16(0), u16(0), u16(0), u16(0), matrix, u32(W << 16), u32(H << 16)), mdia);
+  const moov = box('moov', full('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(ms), u32(0x10000), u16(0x100), new Array(10).fill(0), matrix, new Array(24).fill(0), u32(2)), trak);
+  const out = new Uint8Array(ftyp.length + 8 + dataLen + moov.length); let o = 0;
+  out.set(ftyp, o); o += ftyp.length; out.set(mdatHead, o); o += 8;
+  for (const s of samples) { out.set(s.data, o); o += s.data.length; }
+  out.set(moov, o);
+  return out;
+}
+/* GIF: a 256-colour palette by median cut over sampled pixels, ordered dithering, LZW */
+function gifPalette(frames) {
+  const px = [];
+  for (const d of frames) for (let i = 0; i < d.length; i += 4 * 7) px.push([d[i], d[i + 1], d[i + 2]]);
+  let boxes = [px];
+  while (boxes.length < 255) { /* index 255 stays free: it marks unchanged (transparent) pixels */
+    let bi = -1, best = -1, ch = 0;
+    boxes.forEach((b, k) => {
+      if (b.length < 2) return;
+      for (let c = 0; c < 3; c++) { let lo = 255, hi = 0; for (const p of b) { if (p[c] < lo) lo = p[c]; if (p[c] > hi) hi = p[c]; } const r = (hi - lo) * Math.sqrt(b.length); if (r > best) { best = r; bi = k; ch = c; } }
+    });
+    if (bi < 0 || best <= 0) break;
+    const b = boxes[bi].sort((p, q) => p[ch] - q[ch]), m = b.length >> 1;
+    boxes.splice(bi, 1, b.slice(0, m), b.slice(m));
+  }
+  const pal = new Uint8Array(768);
+  boxes.forEach((b, k) => { const s = [0, 0, 0]; for (const p of b) { s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; } for (let c = 0; c < 3; c++) pal[3 * k + c] = Math.round(s[c] / Math.max(1, b.length)); });
+  return pal;
+}
+function gifEncoder(W, H, pal, delay) {
+  const out = []; let len = 0;
+  const put = a => { out.push(a instanceof Uint8Array ? a : new Uint8Array(a)); len += a.length; };
+  const w16 = v => [v & 255, (v >> 8) & 255];
+  put([71, 73, 70, 56, 57, 97, ...w16(W), ...w16(H), 0xF7, 0, 0]); put(pal);
+  put([0x21, 0xFF, 11, 78, 69, 84, 83, 67, 65, 80, 69, 50, 46, 48, 3, 1, 0, 0, 0]); /* NETSCAPE2.0: play for ever */
+  const near = new Int16Array(32768).fill(-1);
+  const look = (r, g, b) => {
+    const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3); let v = near[k];
+    if (v < 0) { let bd = 1e9; const R = (r & 0xF8) | 4, G = (g & 0xF8) | 4, B = (b & 0xF8) | 4; for (let i = 0; i < 255; i++) { const dr = pal[3 * i] - R, dg = pal[3 * i + 1] - G, db = pal[3 * i + 2] - B, d = 2 * dr * dr + 4 * dg * dg + 3 * db * db; if (d < bd) { bd = d; v = i; } } near[k] = v; }
+    return v;
+  };
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  /* pixels that stay as they were in the frame before (the background) are left transparent: much smaller files */
+  const idx = new Uint8Array(W * H), prev = new Int16Array(W * H).fill(-1);
+  return {
+    frame(d) {
+      for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+        const o = (BAY[((y & 3) << 2) | (x & 3)] - 7.5) * 1.1, q = 4 * i;
+        const cl = v => (v < 0 ? 0 : v > 255 ? 255 : v);
+        const k = look(cl(d[q] + o) | 0, cl(d[q + 1] + o) | 0, cl(d[q + 2] + o) | 0);
+        if (k === prev[i]) idx[i] = 255; else { idx[i] = k; prev[i] = k; }
+      }
+      put([0x21, 0xF9, 4, 0x05, ...w16(delay), 255, 0]); put([0x2C, 0, 0, 0, 0, ...w16(W), ...w16(H), 0]);
+      put(gifLzw(idx, 8));
+    },
+    end() { put([0x3B]); const a = new Uint8Array(len); let o = 0; for (const b of out) { a.set(b, o); o += b.length; } return a; }
+  };
+}
+function gifLzw(px, minSize) {
+  const clear = 1 << minSize, eoi = clear + 1, bytes = []; let cur = 0, nb = 0, size = minSize + 1, next = eoi + 1;
+  const tab = new Map();
+  const emit = code => { cur |= code << nb; nb += size; while (nb >= 8) { bytes.push(cur & 255); cur >>>= 8; nb -= 8; } };
+  emit(clear);
+  let pre = px[0];
+  for (let i = 1; i < px.length; i++) {
+    const k = px[i], key = (pre << 8) | k, hit = tab.get(key);
+    if (hit !== undefined) { pre = hit; continue; }
+    emit(pre);
+    if (next < 4096) { tab.set(key, next++); if (next > (1 << size) && size < 12) size++; }
+    else { emit(clear); tab.clear(); size = minSize + 1; next = eoi + 1; }
+    pre = k;
+  }
+  emit(pre); if (next === (1 << size) && size < 12) size++; emit(eoi); if (nb > 0) bytes.push(cur & 255);
+  const out = [minSize];
+  for (let i = 0; i < bytes.length; i += 255) { const n = Math.min(255, bytes.length - i); out.push(n); for (let j = 0; j < n; j++) out.push(bytes[i + j]); }
+  out.push(0);
+  return new Uint8Array(out);
+}
 /* the picture: rendered twice as large and scaled down (smooth edges), the camera keeping the view's height */
 function rShot(W, H) {
   const gl = renderer.getContext(), maxS = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0], 8192);
@@ -10320,7 +10621,7 @@ function rShot(W, H) {
     rQuiet = true; styleBodies(); renderSceneSync(); renderFrame();
     hide.forEach(o => { o.visible = false; });
     renderer.setPixelRatio(1); renderer.setSize(W * ss, H * ss, false);
-    renderer.render(scene, c);
+    renderer.render(scene, c); rOutlinePass(c, ss * Math.max(1, Math.min(W, H) / 700));
     cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.drawImage(dom, 0, 0, W * ss, H * ss, 0, 0, W, H);
@@ -10333,7 +10634,7 @@ function rShot(W, H) {
   return cv ? new Promise(res => cv.toBlob(b => res(b), 'image/png')) : Promise.resolve(null);
 }
 
-if (window.__KOTA_TEST__) window.__kota = { rShot, rResolveFace, setRenderMode, get renderOn() { return renderOn; }, get cmd() { return cmd; }, viewTo, startSplitFace, startFaceEdit, threeMfBytes, transform, get idbOk() { return idbOk; }, setFaceMode, faceAtHit, faceToSketch, startPressFace, get selFace() { return selFace; }, set selFace(v) { selFace = v; }, exportZip, exportTris, fileBase, selectAll, startCenter, copySel, pasteClip, duplicateSel, get clip() { return clip; }, sketchHandleAt, startScale, startThread, cylinderAt, startRotate, importFile, startPattern, startMirror, startRevolve, get blobs() { return blobs; }, runCommand, editFeature, okCmd, endCmd, enterSketch, finishSketch, bodyClick, moveMarker, deleteFeature, undo, redo, exportMesh, loadDoc, exampleDoc, emptyDoc, setSketchTool, libList, showStart, makeThumb, libThumb, transform, persp, toPx, startMove, alignDesc,
+if (window.__KOTA_TEST__) window.__kota = { rShot, styleBodies, rMakeVideo, rVideoType, gifEncoder, gifPalette, rResolveFace, setRenderMode, get renderOn() { return renderOn; }, get cmd() { return cmd; }, viewTo, startSplitFace, startFaceEdit, threeMfBytes, transform, get idbOk() { return idbOk; }, setFaceMode, faceAtHit, faceToSketch, startPressFace, get selFace() { return selFace; }, set selFace(v) { selFace = v; }, exportZip, exportTris, fileBase, selectAll, startCenter, copySel, pasteClip, duplicateSel, get clip() { return clip; }, sketchHandleAt, startScale, startThread, cylinderAt, startRotate, importFile, startPattern, startMirror, startRevolve, get blobs() { return blobs; }, runCommand, editFeature, okCmd, endCmd, enterSketch, finishSketch, bodyClick, moveMarker, deleteFeature, undo, redo, exportMesh, loadDoc, exampleDoc, emptyDoc, setSketchTool, libList, showStart, makeThumb, libThumb, transform, persp, toPx, startMove, alignDesc,
   cmdSnap, openManual, get doc() { return doc; }, get cur() { return cur; }, get cmd() { return cmd; }, get sk() { return sk; }, get dlg() { return dlg; }, get sel() { return sel; }, meshes, chainsFor };
 })();
 

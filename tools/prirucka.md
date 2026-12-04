@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 2.79, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 2.80, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -361,8 +361,10 @@ Záložka **RENDER** (oranžová, vedle ORGANICKÉ) ukáže model tak, jak bude 
 
 **Barva plochy** – vyberte barvu a klepejte na plochy; štětec Smazat barvu ji z plochy odebere. Plochu rozdělenou nástrojem Plochy → Rozdělit plochu lze obarvit po částech, takže se hodí i na náhled vícebarevného tisku. Když později změníte rozměry, barva zůstane na ploše, která se posunula.
 
-**Prostředí** – Pozadí (Světlé, Bílé, Tmavé nebo Žádné), Osvětlení (Studio, Měkké, Kontrastní, Teplé – západ slunce), Natočení světla, Jas, Stín pod modelem a Zvýraznit hrany.
+**Prostředí** – Pozadí (Automatické – světlý model dostane šedé pozadí, tmavý nebo barevný světlé; dále Světlé, Šedé, Bílé, Tmavé nebo Žádné, tj. průhledné), Osvětlení (Studio, Měkké, Kontrastní, Teplé – západ slunce; hlavní světlo svítí z boku a zadní světlo zvýrazní okraje modelu), Natočení světla, Jas, Stín pod modelem, Obrys modelu (bez obrysu, tenký, výrazný – obtáhne obrys modelu, aby se odlišil od pozadí) a Zvýraznit hrany.
 
 **Otáčet** – model se pomalu otáčí dokola, dokud tlačítko znovu nevypnete.
 
 **Uložit obrázek** – uloží PNG z aktuálního pohledu ve zvolené velikosti (Jako okno, Full HD, čtverec, na výšku pro sociální sítě nebo 4K) s vyhlazenými hranami. S pozadím Žádné je obrázek průhledný, jen se stínem pod modelem.
+
+**Uložit video** – otáčející se model jako video MP4 (1080 × 1080, Full HD, na výšku pro Reels/TikTok nebo 1280 × 720, 30 snímků za sekundu) nebo jako GIF (360–640 px), který se přehrává dokola i v e-mailu a chatu. Pohyb: jedna otáčka, dvě otáčky nebo kývání ±30°, délka 2–20 s, volitelně opačný směr. Světlo se otáčí s modelem jako na otočném stolku; video vychází z aktuálního pohledu a z nastavení Prostředí. Během vytváření ukazuje průběh, tlačítko Zrušit ho přeruší.
