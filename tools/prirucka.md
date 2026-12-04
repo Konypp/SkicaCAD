@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 2.80, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 2.81, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -363,7 +363,7 @@ Záložka **RENDER** (oranžová, vedle ORGANICKÉ) ukáže model tak, jak bude 
 
 **Prostředí** – Pozadí (Automatické – světlý model dostane šedé pozadí, tmavý nebo barevný světlé; dále Světlé, Šedé, Bílé, Tmavé nebo Žádné, tj. průhledné), Osvětlení (Studio, Měkké, Kontrastní, Teplé – západ slunce; hlavní světlo svítí z boku a zadní světlo zvýrazní okraje modelu), Natočení světla, Jas, Stín pod modelem, Obrys modelu (bez obrysu, tenký, výrazný – obtáhne obrys modelu, aby se odlišil od pozadí) a Zvýraznit hrany.
 
-**Otáčet** – model se pomalu otáčí dokola, dokud tlačítko znovu nevypnete.
+**Otáčet** – nabídka Otáčet: Otáčet / zastavit, rychlost Pomalu (otáčka za 30 s), Středně (15 s), Rychle (6 s) nebo Vlastní rychlost… (jedna otáčka za 3–120 s, model se při nastavování rovnou otáčí) a Opačným směrem. Rychlost nezávisí na výkonu počítače a zůstane uložená.
 
 **Uložit obrázek** – uloží PNG z aktuálního pohledu ve zvolené velikosti (Jako okno, Full HD, čtverec, na výšku pro sociální sítě nebo 4K) s vyhlazenými hranami. S pozadím Žádné je obrázek průhledný, jen se stínem pod modelem.
 

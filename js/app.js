@@ -118,6 +118,11 @@ const ICONS = {
   rface: '<path class="b" d="M3 9l9-5 9 5-9 5z"/><path d="M3 9l9-5 9 5-9 5zM3 9v7l9 5 9-5V9M12 14v7"/><path class="o" d="M12 14 3 9v7l9 5z" opacity=".7"/>',
   rscene: '<circle class="o" cx="12" cy="9" r="3.5"/><path d="M12 2v2M12 14v2M5 9H3M21 9h-2M7 4l1.4 1.4M17 4l-1.4 1.4M7 14l1.4-1.4M17 14l-1.4-1.4M3 20h18M6 22h12"/>',
   rturn: '<path class="b" d="M8 9h8v7H8z"/><path d="M8 9h8v7H8zM4 12a8 4 0 0 0 14 3M20 12a8 4 0 0 0-14-3M18 15l.5 2.5M18 15l2.4-.6"/>',
+  rturnslow: '<circle class="b" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="M12 12 8 8"/><path class="o" d="M12 12h.01" stroke-width="3"/>',
+  rturnmid: '<circle class="b" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="M12 12V5"/><path class="o" d="M12 12h.01" stroke-width="3"/>',
+  rturnfast: '<circle class="b" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="M12 12l4-5"/><path class="o" d="M12 12h.01" stroke-width="3"/>',
+  rturnset: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle class="o" cx="16" cy="7" r="2"/><circle class="o" cx="10" cy="17" r="2"/>',
+  rturnrev: '<path d="M20 12a8 8 0 1 1-3-6.2M17 2v4h-4"/>',
   rvideo: '<path class="b" d="M3 6h13v12H3z"/><path d="M3 6h13v12H3zM16 10l5-3v10l-5-3"/><path class="o" d="M8 9.5v5l4-2.5z"/>',
   rshot: '<path class="b" d="M3 7h4l2-3h6l2 3h4v13H3z"/><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle class="o" cx="12" cy="13" r="3.8"/><circle cx="12" cy="13" r="3.8"/>',
   texture: '<path class="b" d="M6 5h12v14H6z"/><path d="M6 5h12v14H6z"/><circle cx="9" cy="8.5" r="1.3"/><circle cx="14.5" cy="8" r="1.6"/><circle cx="11.5" cy="12.5" r="1.5"/><circle cx="8.5" cy="16" r="1.2"/><circle cx="15" cy="15.5" r="1.4"/>',
@@ -552,7 +557,9 @@ function syncBodies() {
   styleBodies();
 }
 const bodyTint = new Map(); /* id -> 'target' | 'tool' (combine) */
-let renderOn = false, rTurn = false; /* the RENDER tab: bodies in their colours and materials, lit, with a shadow */
+let renderOn = false, rTurn = false, rTurnT = 0;
+const R_TURN_SEC = { rturnslow: 30, rturnmid: 15, rturnfast: 6 };
+const rTurnSec = () => Math.max(2, Math.min(300, Number(settings.rTurnSec) || 15)); /* the RENDER tab: bodies in their colours and materials, lit, with a shadow */
 function styleBodies() {
   const hideForPreview = cmd && cmd.hideBody;
   for (const [id, e] of meshes) {
@@ -1333,7 +1340,7 @@ function facePie(x, y) {
 
 /* short help for every tool: shown as the button's tooltip (with its name and key) */
 const TOOL_TIPS = {
-  rpaint: 'Barva a materiál tělesa (matný či lesklý plast, kov, pryž, průhledný) pro vzhled a obrázek modelu', rface: 'Obarví jednotlivé plochy, třeba části pro vícebarevný tisk', rscene: 'Pozadí, osvětlení, jas a stín pod modelem', rturn: 'Model se pomalu otáčí dokola', rshot: 'Uloží obrázek PNG z aktuálního pohledu ve zvoleném rozlišení', rvideo: 'Uloží video MP4 nebo GIF s otáčejícím se modelem',
+  rpaint: 'Barva a materiál tělesa (matný či lesklý plast, kov, pryž, průhledný) pro vzhled a obrázek modelu', rface: 'Obarví jednotlivé plochy, třeba části pro vícebarevný tisk', rscene: 'Pozadí, osvětlení, jas a stín pod modelem', rturn: 'Model se pomalu otáčí dokola', rshot: 'Uloží obrázek PNG z aktuálního pohledu ve zvoleném rozlišení', rvideo: 'Uloží video MP4 nebo GIF s otáčejícím se modelem', rturnslow: 'Pomalé otáčení modelu', rturnmid: 'Střední rychlost otáčení', rturnfast: 'Rychlé otáčení modelu', rturnset: 'Nastavit, za kolik sekund se model otočí dokola', rturnrev: 'Otáčet opačným směrem',
   sketch: 'Nakreslí 2D profil na rovinu nebo rovnou plochu tělesa; z něj pak vznikne těleso', extrude: 'Vysune uzavřený profil skici do tělesa, nebo ho vyřízne z tělesa',
   revolve: 'Otočí profil skici kolem osy (čára skici nebo osa X / Y / Z)', thread: 'Vnější nebo vnitřní závit na válcové ploše, s vůlí pro tisk',
   texture: 'Vzor na povrchu válce nebo rovné plochy (kamínky, šestiúhelníky, žebra…), nebo motiv ze skici', box: 'Kvádr zadaných rozměrů', cylinder: 'Válec', sphere: 'Koule', cone: 'Kužel nebo komolý kužel', torus: 'Prstenec (torus)',
@@ -1382,7 +1389,7 @@ const RIBBON = {
   ],
   render: [
     ['Barvy', [['rpaint', 'Barva tělesa'], ['rface', 'Barva plochy']]],
-    ['Scéna', [['rscene', 'Prostředí'], ['rturn', 'Otáčet']]],
+    ['Scéna', [['rscene', 'Prostředí'], { menu: 'turn', label: 'Otáčet', items: [['rturn', 'Otáčet / zastavit'], ['rturnslow', 'Pomalu (otáčka za 30 s)'], ['rturnmid', 'Středně (otáčka za 15 s)'], ['rturnfast', 'Rychle (otáčka za 6 s)'], ['rturnset', 'Vlastní rychlost…'], ['rturnrev', 'Opačným směrem']] }]],
     ['Výstup', [['rshot', 'Uložit obrázek'], ['rvideo', 'Uložit video']]]
   ],
   sketch: [
@@ -1395,7 +1402,7 @@ const RIBBON = {
   ]
 };
 const ribMem = {};
-const itemPressed = id => sk ? (SK_TOOLS.includes(id) ? sk.tool === id : id === 'skcons' ? !!sk.consMode : null) : id === 'facemode' ? faceMode : id === 'rturn' ? rTurn : null;
+const itemPressed = id => sk ? (SK_TOOLS.includes(id) ? sk.tool === id : id === 'skcons' ? !!sk.consMode : null) : id === 'facemode' ? faceMode : id === 'rturn' ? rTurn : R_TURN_SEC[id] ? rTurn && rTurnSec() === R_TURN_SEC[id] : id === 'rturnrev' ? !!settings.rTurnRev : null;
 let ribTab = 'solid'; /* TĚLESO, ORGANICKÉ or RENDER (the sketch tab replaces them while a sketch is open) */
 function renderRibbon() {
   const mode = sk ? 'sketch' : ribTab, body = $('#rbody');
@@ -1455,7 +1462,10 @@ function runCommand(id) {
     case 'rpaint': startPaintBody(); break;
     case 'rface': startPaintFace(); break;
     case 'rscene': startRenderScene(); break;
-    case 'rturn': rTurn = !rTurn; controls.autoRotate = false; renderRibbon(); requestRender(); break;
+    case 'rturn': rTurn = !rTurn; rTurnT = 0; controls.autoRotate = false; renderRibbon(); requestRender(); break;
+    case 'rturnslow': case 'rturnmid': case 'rturnfast': settings.rTurnSec = R_TURN_SEC[id]; saveSettings(); rTurn = true; rTurnT = 0; renderRibbon(); requestRender(); break;
+    case 'rturnrev': settings.rTurnRev = !settings.rTurnRev; saveSettings(); renderRibbon(); break;
+    case 'rturnset': startTurnSpeed(); break;
     case 'rshot': startRenderShot(); break;
     case 'rvideo': startRenderVideo(); break;
     case 'sketch': startSketchCmd(); break;
@@ -10017,7 +10027,25 @@ if (window.I18N) I18N.onChange(() => syncMenu());
 /* ================= RENDER: colours, materials, light and a picture of the model ================= */
 /* doc.looks keeps it all with the design: b = colour and material of each body, f = painted faces (a point on the face and
    its normal, so the paint finds its face again after the model changes), s = the scene (background, light, shadow) */
-const R_CMDS = ['rpaint', 'rface', 'rscene', 'rturn', 'rshot', 'rvideo'];
+const R_CMDS = ['rpaint', 'rface', 'rscene', 'rturn', 'rturnslow', 'rturnmid', 'rturnfast', 'rturnset', 'rturnrev', 'rshot', 'rvideo'];
+/* Otáčet › Vlastní rychlost: the time of one turn, and the direction */
+function startTurnSpeed() {
+  const s0 = rTurnSec(), r0 = !!settings.rTurnRev, on0 = rTurn;
+  const c = {
+    rtool: true,
+    init() {
+      openDialog({ title: 'Rychlost otáčení', icon: 'rturn', fields: [
+        { k: 'num', id: 'sec', label: 'Jedna otáčka za', unit: 's', range: [3, 120, 1], value: s0 },
+        { k: 'chk', id: 'rev', label: 'Opačným směrem', value: r0 },
+        { k: 'note', id: 'n', value: 'Menší číslo = rychlejší otáčení. Model se při úpravě rovnou otáčí.' }],
+      onChange: () => { const v = dlg.get('sec'); if (isFinite(v) && v > 0) settings.rTurnSec = Math.max(2, Math.min(300, v)); settings.rTurnRev = !!dlg.get('rev'); rTurn = true; requestRender(); } });
+      rTurn = true; requestRender();
+    },
+    ok() { saveSettings(); endCmd(true); renderRibbon(); return null; },
+    cleanup(applied) { if (!applied) { settings.rTurnSec = s0; settings.rTurnRev = r0; rTurn = on0; } renderRibbon(); }
+  };
+  beginCmd(c); c.init();
+}
 const R_SWATCH = [['#f4f4f2', 'Bílá'], ['#1d1e20', 'Černá'], ['#8a8f96', 'Šedá'], ['#c4c8cc', 'Stříbrná'], ['#d32f2f', 'Červená'], ['#f57c00', 'Oranžová'],
   ['#fbc02d', 'Žlutá'], ['#2e9d4f', 'Zelená'], ['#0097a7', 'Tyrkysová'], ['#1e63c4', 'Modrá'], ['#7b3fb5', 'Fialová'], ['#e75a9a', 'Růžová'],
   ['#7a5233', 'Hnědá'], ['#d8c3a0', 'Béžová'], ['#c9a227', 'Zlatá']];
@@ -10241,7 +10269,11 @@ function syncRenderFaces() {
 }
 function renderFrame() {
   G.grid.visible = false; G.origin.visible = false; G.sketches.visible = false; G.planes.visible = false; faceGroup.visible = false;
-  if (rTurn && !cmd) { controls.autoRotate = true; controls.autoRotateSpeed = 4; controls.update(); controls.autoRotate = false; requestRender(); }
+  /* the turntable goes by the clock: one turn in rTurnSec() seconds, however fast the frames come */
+  if (rTurn && (!cmd || cmd.rtool)) {
+    const now = performance.now(), dt = rTurnT ? Math.min(0.5, (now - rTurnT) / 1000) : 0; rTurnT = now;
+    controls.autoRotate = true; controls.autoRotateSpeed = (settings.rTurnRev ? -1 : 1) * 60 * dt * 60 / rTurnSec(); controls.update(); controls.autoRotate = false; requestRender();
+  } else rTurnT = 0;
 }
 /* pick bodies by clicking: Ctrl (Cmd) adds or takes away */
 function rPickBodies(c, e) {
@@ -10634,7 +10666,7 @@ function rShot(W, H) {
   return cv ? new Promise(res => cv.toBlob(b => res(b), 'image/png')) : Promise.resolve(null);
 }
 
-if (window.__KOTA_TEST__) window.__kota = { rShot, styleBodies, rMakeVideo, rVideoType, gifEncoder, gifPalette, rResolveFace, setRenderMode, get renderOn() { return renderOn; }, get cmd() { return cmd; }, viewTo, startSplitFace, startFaceEdit, threeMfBytes, transform, get idbOk() { return idbOk; }, setFaceMode, faceAtHit, faceToSketch, startPressFace, get selFace() { return selFace; }, set selFace(v) { selFace = v; }, exportZip, exportTris, fileBase, selectAll, startCenter, copySel, pasteClip, duplicateSel, get clip() { return clip; }, sketchHandleAt, startScale, startThread, cylinderAt, startRotate, importFile, startPattern, startMirror, startRevolve, get blobs() { return blobs; }, runCommand, editFeature, okCmd, endCmd, enterSketch, finishSketch, bodyClick, moveMarker, deleteFeature, undo, redo, exportMesh, loadDoc, exampleDoc, emptyDoc, setSketchTool, libList, showStart, makeThumb, libThumb, transform, persp, toPx, startMove, alignDesc,
+if (window.__KOTA_TEST__) window.__kota = { K, rShot, styleBodies, rMakeVideo, rVideoType, gifEncoder, gifPalette, rResolveFace, setRenderMode, get renderOn() { return renderOn; }, get cmd() { return cmd; }, viewTo, startSplitFace, startFaceEdit, threeMfBytes, transform, get idbOk() { return idbOk; }, setFaceMode, faceAtHit, faceToSketch, startPressFace, get selFace() { return selFace; }, set selFace(v) { selFace = v; }, exportZip, exportTris, fileBase, selectAll, startCenter, copySel, pasteClip, duplicateSel, get clip() { return clip; }, sketchHandleAt, startScale, startThread, cylinderAt, startRotate, importFile, startPattern, startMirror, startRevolve, get blobs() { return blobs; }, runCommand, editFeature, okCmd, endCmd, enterSketch, finishSketch, bodyClick, moveMarker, deleteFeature, undo, redo, exportMesh, loadDoc, exampleDoc, emptyDoc, setSketchTool, libList, showStart, makeThumb, libThumb, transform, persp, toPx, startMove, alignDesc,
   cmdSnap, openManual, get doc() { return doc; }, get cur() { return cur; }, get cmd() { return cmd; }, get sk() { return sk; }, get dlg() { return dlg; }, get sel() { return sel; }, meshes, chainsFor };
 })();
 

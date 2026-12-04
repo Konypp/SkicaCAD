@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 2.81
+
+- **Render › Otáčet – rychlost**: tlačítko Otáčet má nabídku s rychlostí Pomalu (otáčka za 30 s), Středně (15 s), Rychle (6 s), Vlastní rychlost… (3–120 s na otáčku) a Opačným směrem. Rychlost se řídí časem, ne výkonem počítače, a zůstane uložená.
+
 ## Beta 2.80
 
 - **Render – model se už neztrácí v pozadí**: hlavní světlo svítí z boku a nové zadní světlo zvýrazní okraje, menší přesvícení barev, pozadí s jemnou vinětou. Nové pozadí **Automatické** (výchozí) volí šedé pod světlé modely a světlé pod tmavé či barevné; přibylo pozadí Šedé. Nová volba **Obrys modelu** (tenký / výrazný) obtáhne obrys modelu, i v obrázcích a videích.
