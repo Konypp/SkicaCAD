@@ -3606,9 +3606,9 @@ function sectionNear(polys, a, x, Q) {
    flat   – zig-zag (serpentine) spring printed flat: it gives in its length, pulled or pushed, with pads at the ends
    spiral – flat spiral (clock) spring: a hub in the middle, an eye at the outer end; it turns back when wound */
 const SPRING_GAP = 0.6; /* the least gap between coils or bends that still prints apart */
-function springCircle(c, r, n = 48, flat = 0) {
+function springCircle(c, r, n = 48, flat = 0, ph = 0) {
   const pts = [];
-  for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; let x = r * Math.cos(a), y = r * Math.sin(a); if (flat > 0 && y > r - flat) y = r - flat; pts.push([c[0] + x, c[1] + y]); }
+  for (let i = 0; i < n; i++) { const a = 2 * Math.PI * (i + ph) / n; let x = r * Math.cos(a), y = r * Math.sin(a); if (flat > 0 && y > r - flat) y = r - flat; pts.push([c[0] + x, c[1] + y]); }
   return pts;
 }
 /* a band of width t round a centre line (open polyline), ends cut square */
@@ -3684,15 +3684,22 @@ function springParts(f) {
   const D = Math.max(10, Number(f.sD) || 40), n = Math.max(1, Number(f.sn) || 4), t = Math.max(0.6, Number(f.st) || 1.2), h = Math.max(0.6, Number(f.sh) || 6);
   const Rh = Math.max(2, (Number(f.sDh) || 10) / 2), hole = Math.max(0, Number(f.shole) || 0), eR = Math.max(2.6, t + 1.6);
   if (hole && hole / 2 > Rh - 1) throw new Error('Otvor je větší než náboj – zmenšete otvor nebo zvětšete náboj');
-  const r0 = Rh - t * 0.3, r1 = D / 2 - eR, pitch = (r1 - r0) / n;
+  /* the eye sits outside the last turn (its inner edge on the strip's inner edge), so it keeps the same gap from the
+     turn below as the turns keep from each other, and nothing joins the spring to itself */
+  const og = 0.3, r1 = D / 2 - 2 * eR + t / 2 - og, r0 = Rh + t / 2 + 0.5, pitch = (r1 - r0) / n;
   if (r1 <= r0) throw new Error('Náboj je na tento průměr příliš velký');
   if (pitch - t < SPRING_GAP - 1e-9) throw new Error(`Závity by se dotýkaly – zmenšete počet závitů nebo tloušťku pásku (nejvíc ${Math.max(1, Math.floor((r1 - r0) / (t + SPRING_GAP)))} závitů)`);
   const pts = [], M = Math.max(24, Math.ceil(n * 72));
+  /* the strip leaves the hub and enters the eye at a slant (a short lead), never glancing along their edges */
+  const ri = Math.max(hole / 2 + t / 2 + 0.4, Rh - 1.5 * t), a0 = -0.45;
+  pts.push([ri * Math.cos(a0), ri * Math.sin(a0)]);
   for (let i = 0; i <= M; i++) { const th = 2 * Math.PI * n * i / M, r = r0 + (r1 - r0) * i / M; pts.push([r * Math.cos(th), r * Math.sin(th)]); }
-  const e = pts[pts.length - 1], eh = Math.max(1.2, 2 * (eR - Math.max(1.2, t)));
+  const thE = 2 * Math.PI * n, rE = r1 + eR - t / 2 + og, e = [rE * Math.cos(thE), rE * Math.sin(thE)], eh = Math.max(1.2, 2 * (eR - Math.max(1.2, t)));
+  { const rIn = rE - eh / 2 - Math.min(0.6, (eR - eh / 2) / 2), b = thE + 0.35 * eR / rE; pts.push([rIn * Math.cos(b), rIn * Math.sin(b)]); }
   const prof = [{ t: 'poly', pts: springBand(pts, t), closed: true }, { t: 'poly', pts: springCircle([0, 0], Rh, 48), closed: true }, { t: 'poly', pts: springCircle(e, eR, 32), closed: true }];
-  if (hole > 0) prof.push({ t: 'poly', pts: springCircle([0, 0], hole / 2, 32, f.sflat ? hole * 0.18 : 0), closed: true });
+  /* the strip starts clear of the hub's hole and ends clear of the eye's hole, so each hole is cut from its own disc */
   prof.push({ t: 'poly', pts: springCircle(e, eh / 2, 24), closed: true });
+  if (hole > 0) prof.push({ t: 'poly', pts: springCircle([0, 0], hole / 2, 32, f.sflat ? hole * 0.18 : 0), closed: true });
   const polys = KK.extrudeProfiles(prof, SP_B, 0, h);
   Object.assign(info, { gap: pitch - t, D, eyeHole: eh });
   return { polys, info };

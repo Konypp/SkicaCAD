@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 2.83
+
+- **Pružina spirálová – opraveno**: oko na vnějším konci sahalo na předchozí závit a pružinu v tom místě spojilo (zablokovalo); konec pásku navíc zasahoval do otvoru oka. Oko teď leží vně spirály s mezerou jako mezi závity, pásek vstupuje do náboje i oka šikmo a otvory zůstávají volné.
+
 ## Beta 2.82
 
 - **Součásti › Pružina** – tři druhy pružin, které se tisknou bez podpěr a fungují:
