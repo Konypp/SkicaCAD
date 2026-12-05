@@ -14,6 +14,7 @@ const v3 = a => new V3(a[0], a[1], a[2]);
 
 /* ================= icons ================= */
 const ICONS = {
+  spring: '<path class="b" d="M6 3h12v2H6zM6 19h12v2H6z"/><path d="M6 3h12M6 21h12M7 5l10 2.5L7 10l10 2.5L7 15l10 2.5L7 19"/>',
   buckle: '<path class="b" d="M3 7h7l2 2v6l-2 2H3z"/><path d="M3 7h7l2 2v6l-2 2H3zM5 10h4v4H5"/><path class="b2" d="M21 8h-4l-5 2v4l5 2h4z"/><path d="M21 8h-4l-5 2v4l5 2h4zM12.5 11.2 15 12l-2.5.8"/>',
   articulate: '<path class="p" d="M2.5 14.5 7 11l4.5 3.5L16 11l5.5 3.5-2 3L16 15l-4.5 3.5L7 15l-2.5 2.5z" opacity=".6"/><circle cx="7" cy="13" r="2.4"/><circle cx="12" cy="16.2" r="2.4"/><circle cx="17" cy="13" r="2.4"/><path d="M3 15.5 4.8 14M9.2 14.3l.6 1M14.3 15.2l.6-1M19.2 14 21 15.5"/>',
   blob: '<circle class="p" cx="9" cy="14" r="5.5"/><circle class="p" cx="15.5" cy="8.5" r="4.5"/><path d="M4.4 17.2A5.5 5.5 0 0 1 8.2 8.6c.8-.1 1.6-.4 2.2-1A4.5 4.5 0 1 1 17 13c-.6.5-.9 1.3-1 2.1a5.5 5.5 0 0 1-11.6 2.1z"/>',
@@ -1247,7 +1248,7 @@ function featureTitle(i) {
   let n = 0; for (let j = 0; j <= i; j++) if (doc.features[j].type === f.type) n++;
   return Engine.FEATURE_LABEL[f.type] + ' ' + n;
 }
-const TL_ICON = { buckle: 'buckle', libpart: 'articulate', jointpart: 'articulate', articulate: 'articulate', blob: 'blob', skin: 'skin', sweep: 'sweep', loft: 'loft', deform: 'deform', lattice: 'lattice', softmove: 'softmove', subdiv: 'subdiv', sculpt: 'sculpt', remesh: 'remesh', hollow: 'hollow', flatbase: 'flatbase', pegsplit: 'pegsplit', puzzle: 'puzzle', text3d: 'sktext', movefaces: 'pressface', shell: 'shell', hole: 'hole', offsetface: 'pressface', faceedit: 'faceedit', splitface: 'splitface', bendface: 'bendface', ribs: 'ribs', splitbody: 'splitbody', curvecut: 'curvecut', center: 'center', scale: 'scale', thread: 'thread', rotate: 'rotate', revolve: 'revolve', mirror: 'mirror', pattern: 'pattern', import: 'import', sketch: 'sketchi', extrude: 'extrude', box: 'box', cylinder: 'cylinder', sphere: 'sphere', cone: 'cone', torus: 'torus', bolt: 'bolt', nut: 'nut', hinge: 'hinge', latch: 'latch', boxpose: 'simulate', fillet: 'fillet', chamfer: 'chamfer', combine: 'combine', move: 'move', del: 'del' };
+const TL_ICON = { spring: 'spring', buckle: 'buckle', libpart: 'articulate', jointpart: 'articulate', articulate: 'articulate', blob: 'blob', skin: 'skin', sweep: 'sweep', loft: 'loft', deform: 'deform', lattice: 'lattice', softmove: 'softmove', subdiv: 'subdiv', sculpt: 'sculpt', remesh: 'remesh', hollow: 'hollow', flatbase: 'flatbase', pegsplit: 'pegsplit', puzzle: 'puzzle', text3d: 'sktext', movefaces: 'pressface', shell: 'shell', hole: 'hole', offsetface: 'pressface', faceedit: 'faceedit', splitface: 'splitface', bendface: 'bendface', ribs: 'ribs', splitbody: 'splitbody', curvecut: 'curvecut', center: 'center', scale: 'scale', thread: 'thread', rotate: 'rotate', revolve: 'revolve', mirror: 'mirror', pattern: 'pattern', import: 'import', sketch: 'sketchi', extrude: 'extrude', box: 'box', cylinder: 'cylinder', sphere: 'sphere', cone: 'cone', torus: 'torus', bolt: 'bolt', nut: 'nut', hinge: 'hinge', latch: 'latch', boxpose: 'simulate', fillet: 'fillet', chamfer: 'chamfer', combine: 'combine', move: 'move', del: 'del' };
 function renderTimeline() {
   const tr = $('#tltrack'); tr.innerHTML = '';
   const m = viewMarker === null ? doc.marker : viewMarker;
@@ -1345,7 +1346,7 @@ const TOOL_TIPS = {
   revolve: 'Otočí profil skici kolem osy (čára skici nebo osa X / Y / Z)', thread: 'Vnější nebo vnitřní závit na válcové ploše, s vůlí pro tisk',
   texture: 'Vzor na povrchu válce nebo rovné plochy (kamínky, šestiúhelníky, žebra…), nebo motiv ze skici', box: 'Kvádr zadaných rozměrů', cylinder: 'Válec', sphere: 'Koule', cone: 'Kužel nebo komolý kužel', torus: 'Prstenec (torus)',
   text3d: 'Vystouplý nebo vyrytý text zvoleným písmem', bolt: 'Šroub podle normy (M3–M12) s modelovaným závitem', nut: 'Matice podle normy (normální nebo nízká)',
-  hinge: 'Pant: samostatný, na šroub, pro krabičku tištěnou vcelku nebo ohebný', latch: 'Západka krabičky: jazýček s háčkem a lištou', buckle: 'Spona pro řemínek nebo popruh (samec a samice)', jointpart: 'Hotové kloubové díly (kulový kloub, čep…) k vložení do modelu',
+  hinge: 'Pant: samostatný, na šroub, pro krabičku tištěnou vcelku nebo ohebný', latch: 'Západka krabičky: jazýček s háčkem a lištou', buckle: 'Spona pro řemínek nebo popruh (samec a samice)', spring: 'Pružina tlačná, plochá nebo spirálová – tisknutelná bez podpěr', jointpart: 'Hotové kloubové díly (kulový kloub, čep…) k vložení do modelu',
   fillet: 'Zaoblí vybrané hrany (vnější i vnitřní)', chamfer: 'Zkosí vybrané hrany', hole: 'Díra: prostá, pro šroub, se zahloubením nebo pro matici, s vůlí pro tisk', shell: 'Vydlabe těleso na zadanou tloušťku stěny, s otevřenými plochami',
   move: 'Posune nebo otočí tělesa, i jako kopii', scale: 'Změní velikost v procentech nebo na přesný rozměr', rotate: 'Otočí tělesa kolem osy', facemode: 'Režim výběru ploch: klepnutím vyberete plochu a upravíte ji',
   faceedit: 'Modelování ploch jako v Blenderu: vytáhnout, vsadit, posunout, otočit, změnit velikost', combine: 'Spojí, odečte nebo protne tělesa', splitbody: 'Rozřízne těleso rovinou nebo plochou na dva díly', curvecut: 'Rozřízne těleso podél křivky klepnuté na modelu',
@@ -1373,7 +1374,7 @@ const RIBBON = {
   solid: [
     ['Vytvořit', [['sketch', 'Vytvořit skicu', 'D'], ['extrude', 'Vysunutí', 'E'], ['revolve', 'Rotace'], ['thread', 'Závit', 'T'], ['texture', 'Textura'],
       { menu: 'prim', label: 'Základní tělesa', items: [['box', 'Krychle'], ['cylinder', 'Válec'], ['sphere', 'Koule'], ['cone', 'Kužel'], ['torus', 'Torus'], ['text3d', 'Text']] },
-      { menu: 'parts', label: 'Součásti', items: [['bolt', 'Šroub'], ['nut', 'Matice'], ['hinge', 'Pant'], ['latch', 'Západka'], ['buckle', 'Spona'], ['jointpart', 'Kloubové díly']] }]],
+      { menu: 'parts', label: 'Součásti', items: [['bolt', 'Šroub'], ['nut', 'Matice'], ['hinge', 'Pant'], ['latch', 'Západka'], ['buckle', 'Spona'], ['spring', 'Pružina'], ['jointpart', 'Kloubové díly']] }]],
     ['Upravit', [{ menu: 'edge', label: 'Hrany', items: [['fillet', 'Zaoblení', 'F'], ['chamfer', 'Zkosení']] }, ['hole', 'Díra', 'H'], ['shell', 'Skořepina'], ['move', 'Přesunout', 'M'], ['scale', 'Měřítko', 'S'], ['rotate', 'Otočit', 'R'], ['facemode', 'Plochy', 'G'], ['faceedit', 'Modelovat'],
       { menu: 'shape', label: 'Tvar', items: [['combine', 'Kombinovat'], ['splitbody', 'Rozříznout'], ['curvecut', 'Rozříznout křivkou']] },
       { menu: 'xform', label: 'Uspořádat', items: [['center', 'Zarovnat'], ['mirror', 'Zrcadlit'], ['pattern', 'Pole']] },
@@ -1494,6 +1495,7 @@ function runCommand(id) {
     case 'faceedit': { const l = faceMode && selFace ? faceList().filter(x => x.kind === 'plane') : []; if (faceMode) setFaceMode(false, true); startFaceEdit(undefined, undefined, l.length ? l : null); break; }
     case 'pressface': startPressFace(); break;
     case 'buckle': startBuckle(); break;
+    case 'spring': startSpring(); break;
     case 'libpart': startLibPart(); break;
     case 'jointpart': startJointPart(); break;
     case 'blob': case 'skin': case 'sweep': case 'loft': case 'deform': case 'lattice': case 'softmove': case 'subdiv': case 'sculpt': case 'remesh':
@@ -1569,7 +1571,7 @@ function openDialog(spec) {
     const id = 'dlg-' + f.id;
     switch (f.k) {
       case 'sel': return `<div class="frow" data-row="${f.id}"><span class="fl">${f.label}</span><button class="selbtn" id="${id}" data-sel="${f.id}"><span class="dot"></span><span class="tx"></span></button></div>`;
-      case 'num': return `<div class="frow" data-row="${f.id}"><label for="${id}">${f.label}</label><span class="fnum"><input id="${id}" data-f="${f.id}" inputmode="decimal" autocomplete="off"><span class="u">${f.unit || 'mm'}</span></span></div>`
+      case 'num': return `<div class="frow" data-row="${f.id}"><label for="${id}">${f.label}</label><span class="fnum"><input id="${id}" data-f="${f.id}" inputmode="decimal" autocomplete="off"><span class="u">${f.unit ?? 'mm'}</span></span></div>`
         + (f.range ? `<div class="frow frange-row" data-row="${f.id}-r"><input type="range" class="frange" id="${id}-r" data-f="${f.id}" data-range="1" min="${f.range[0]}" max="${f.range[1]}" step="${f.range[2] || 1}" aria-label="${f.label}"></div>` : '');
       case 'xyz': return `<div class="frow wide" data-row="${f.id}"><span class="fl">${f.label}</span><div class="xyz">${['x', 'y', 'z'].map((a, j) => `<span class="fnum"><span class="ax ax-${a}">${a.toUpperCase()}</span><input id="${id}-${j}" data-f="${f.id}" data-j="${j}" inputmode="decimal" autocomplete="off" aria-label="${f.label} ${a.toUpperCase()}"></span>`).join('')}</div></div>`;
       case 'opt': return `<div class="frow" data-row="${f.id}"><label for="${id}">${f.label}</label><select class="fsel" id="${id}" data-f="${f.id}">${f.options.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`;
@@ -1742,6 +1744,7 @@ function editFeature(i) {
     case 'blob': case 'skin': case 'sweep': case 'loft': case 'deform': case 'lattice': case 'softmove': case 'subdiv': case 'sculpt': case 'remesh':
     case 'hollow': case 'flatbase': case 'pegsplit': case 'puzzle': case 'articulate': case 'curvecut': startOrganic(f.type, i, ef); break;
     case 'buckle': startBuckle(i, ef); break;
+    case 'spring': startSpring(i, ef); break;
     case 'libpart': startLibPart(i, ef); break;
     case 'jointpart': startJointPart(i, ef); break;
     case 'combine': startCombine(i, ef); break;
@@ -9796,6 +9799,72 @@ function startPrintCheck() {
   beginCmd(c); c.init();
 }
 /* ---------- Spona (side release buckle), two halves printed flat ---------- */
+/* Součásti › Pružina */
+const SPRING_KINDS = [['comp', 'Tlačná'], ['flat', 'Plochá'], ['spiral', 'Spirálová']];
+const SPRING_DEF = { kind: 'comp', cD: 20, cd: 2, cL: 30, cn: 5, cEnds: true, fL: 40, fW: 15, ft: 1.2, fh: 6, fn: 6, fpad: true, fhole: 3.2, sD: 40, sn: 4, st: 1.2, sh: 6, sDh: 10, shole: 5, sflat: false };
+const SPRING_FIELDS = { comp: ['cD', 'cd', 'cL', 'cn', 'cEnds'], flat: ['fL', 'fW', 'ft', 'fh', 'fn', 'fpad', 'fhole'], spiral: ['sD', 'sn', 'st', 'sh', 'sDh', 'shole', 'sflat'] };
+function startSpring(editIndex, f) {
+  const c = {
+    editIndex, v: { ...SPRING_DEF, ...(f || {}) }, pos: f ? f.pos.slice() : [0, 0, 0], tool: null,
+    init() {
+      const v = this.v;
+      openDialog({ title: 'Pružina', icon: 'spring',
+        fields: [{ k: 'seg', id: 'kind', label: 'Druh', options: SPRING_KINDS, value: v.kind },
+          { k: 'num', id: 'cD', label: 'Vnější průměr', value: v.cD, range: [6, 120, 1] }, { k: 'num', id: 'cd', label: 'Tloušťka drátu', value: v.cd, range: [0.8, 8, 0.1] },
+          { k: 'num', id: 'cL', label: 'Volná délka', value: v.cL, range: [5, 200, 1] }, { k: 'num', id: 'cn', label: 'Počet pracovních závitů', unit: '', value: v.cn, range: [1, 30, 0.5] },
+          { k: 'chk', id: 'cEnds', label: 'Ploché konce (stojí rovně, rovný vršek)', value: v.cEnds },
+          { k: 'num', id: 'fL', label: 'Délka pružné části', value: v.fL, range: [6, 300, 1] }, { k: 'num', id: 'fW', label: 'Šířka', value: v.fW, range: [4, 100, 1] },
+          { k: 'num', id: 'ft', label: 'Tloušťka pásku', value: v.ft, range: [0.6, 5, 0.1] }, { k: 'num', id: 'fh', label: 'Výška (tloušťka tisku)', value: v.fh, range: [0.6, 40, 0.2] },
+          { k: 'num', id: 'fn', label: 'Počet ohybů', unit: '', value: v.fn, range: [2, 60, 1] }, { k: 'chk', id: 'fpad', label: 'Patky na koncích', value: v.fpad },
+          { k: 'num', id: 'fhole', label: 'Otvor v patce (0 = bez)', value: v.fhole, range: [0, 10, 0.1] },
+          { k: 'num', id: 'sD', label: 'Vnější průměr', value: v.sD, range: [12, 200, 1] }, { k: 'num', id: 'sn', label: 'Počet závitů', unit: '', value: v.sn, range: [1, 20, 0.25] },
+          { k: 'num', id: 'st', label: 'Tloušťka pásku', value: v.st, range: [0.6, 5, 0.1] }, { k: 'num', id: 'sh', label: 'Výška (tloušťka tisku)', value: v.sh, range: [0.6, 40, 0.2] },
+          { k: 'num', id: 'sDh', label: 'Průměr náboje', value: v.sDh, range: [4, 60, 0.5] }, { k: 'num', id: 'shole', label: 'Otvor v náboji (0 = bez)', value: v.shole, range: [0, 50, 0.1] },
+          { k: 'chk', id: 'sflat', label: 'Otvor s plochou (D) – nepřetočí se na hřídeli', value: v.sflat },
+          { k: 'xyz', id: 'pos', label: 'Poloha', value: this.pos }, { k: 'note', id: 'tip' }, { k: 'note', id: 'n' }],
+        onChange: id => {
+          if (id === 'kind') this.v.kind = dlg.get('kind');
+          else if (id === 'pos') this.pos = dlg.get('pos');
+          else if (['cEnds', 'fpad', 'sflat'].includes(id)) this.v[id] = !!dlg.get(id);
+          else { const x = dlg.get(id); if (isFinite(x) && (x > 0 || ((id === 'fhole' || id === 'shole') && x === 0))) this.v[id] = x; }
+          this.update();
+        } });
+      setPrompt('Klepnutím do pohledu pružinu umístíte');
+      this.update();
+    },
+    feature() {
+      const k = this.v.kind, o = { id: f ? f.id : 'tmp', type: 'spring', kind: k, pos: this.pos.slice() };
+      for (const key of SPRING_FIELDS[k]) o[key] = this.v[key];
+      return o;
+    },
+    update() {
+      const k = this.v.kind;
+      for (const [kk, ids] of Object.entries(SPRING_FIELDS)) for (const id of ids) dlg.show(id, kk === k);
+      dlg.show('fhole', k === 'flat' && this.v.fpad);
+      clearGroup(G.preview); this.tool = null;
+      try {
+        const ft = this.feature(), S = Engine.springParts(ft), I = S.info, bb = K.bbox(S.polys), p = this.pos;
+        this.tool = K.translate(S.polys, [p[0] - (bb.min[0] + bb.max[0]) / 2, p[1] - (bb.min[1] + bb.max[1]) / 2, p[2] - bb.min[2]]);
+        G.preview.add(previewMesh(this.tool, 'new'));
+        const mat = ' Materiál: PETG (pruží a nepraskne), PLA je tužší a křehčí, TPU dá měkkou pružinu.';
+        dlg.set('tip', k === 'comp'
+          ? `Tiskne se nastojato bez podpěr: drát má kosočtverečný průřez se spodními stěnami pod 45°${ft.cEnds !== false ? ' a krajní závity jsou vyplněné do roviny (stojí rovně, vršek je rovný)' : ''}. Stoupání ${fmtc(I.pitch, 2)} mm, mezera mezi závity ${fmtc(I.gap, 2)} mm – pružina se stlačí nejvýš o ${fmtc(I.travel, 1)} mm (na ${fmtc(I.L - I.travel, 1)} mm).` + mat
+          : k === 'flat'
+            ? `Tiskne se naplocho bez podpěr. Pruží v délce – v tahu i v tlaku – ohýbáním pásků; mezera mezi ohyby ${fmtc(I.gap, 2)} mm, celková délka ${fmtc(I.len, 1)} mm. Tužší pružinu dá silnější pásek, vyšší tisk nebo méně ohybů.` + (ft.fpad && ft.fhole > 0 ? ` Patky mají otvory ⌀ ${fmtc(ft.fhole, 1)} mm na šroub.` : '') + mat
+            : `Tiskne se naplocho bez podpěr. Náboj nasaďte na hřídel, oko (otvor ⌀ ${fmtc(I.eyeHole, 1)} mm) připevněte ke kostře – při pootočení náboje pružina tlačí zpět (jako v hodinkách nebo navíječi). Mezera mezi závity ${fmtc(I.gap, 2)} mm.` + mat);
+        dlg.set('n', ''); dlg.okEnabled(true);
+      } catch (e) { dlg.set('tip', ''); dlg.set('n', '!' + e.message); dlg.okEnabled(false); }
+      requestRender();
+    },
+    onClick(ev) {
+      const h = hitBodies(ev); let p;
+      if (h) p = h.point; else { ray.setFromCamera(evNdc(ev), cam()); p = ray.ray.intersectPlane(new THREE.Plane(new V3(0, 0, 1), 0), new V3()); }
+      if (!p) return; this.pos = [snapV(p.x), snapV(p.y), r3(p.z)]; dlg.set('pos', this.pos); this.update();
+    },
+    ok() { if (!this.tool) return null; const o = this.feature(); o.id = f ? f.id : newId(); return o; }
+  };
+  beginCmd(c); c.init();
+}
 function startBuckle(editIndex, f) {
   const c = {
     editIndex, v: f ? { w: f.w, h: f.h, gap: f.gap, slot: f.slot !== false, len: f.len || 0, center: !!f.center } : { w: 25, h: 8, gap: 0.3, slot: true, len: 0, center: true }, pos: f ? f.pos.slice() : [0, 0, 0], tool: null,

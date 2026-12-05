@@ -1,5 +1,14 @@
 # Changelog
 
+## Beta 2.82
+
+- **Součásti › Pružina** – tři druhy pružin, které se tisknou bez podpěr a fungují:
+  - **Tlačná** (šroubovitá, tiskne se nastojato): drát s kosočtverečným průřezem (spodní stěny pod 45°), krajní závity vyplněné do roviny – stojí rovně a má rovný vršek. Průměr, tloušťka drátu, volná délka a počet pracovních závitů; dialog ukáže stoupání, mezeru a o kolik se stlačí.
+  - **Plochá** (cik-cak, naplocho): pruží v tahu i tlaku, patky s otvory na šroub.
+  - **Spirálová** (hodinová, naplocho): náboj s otvorem (volitelně s plochou D) a oko na vnějším konci.
+  - Mezi závity a ohyby zůstává nejméně 0,6 mm; dialog upozorní, kolik se jich vejde.
+- Opraveno: pole bez jednotky (počty) už neukazují „mm“.
+
 ## Beta 2.81
 
 - **Render › Otáčet – rychlost**: tlačítko Otáčet má nabídku s rychlostí Pomalu (otáčka za 30 s), Středně (15 s), Rychle (6 s), Vlastní rychlost… (3–120 s na otáčku) a Opačným směrem. Rychlost se řídí časem, ne výkonem počítače, a zůstane uložená.

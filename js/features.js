@@ -7,7 +7,7 @@ const PLANES = {
   XZ: { o: [0, 0, 0], u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0] },
   YZ: { o: [0, 0, 0], u: [0, 1, 0], v: [0, 0, 1], n: [1, 0, 0] }
 };
-const FEATURE_LABEL = { buckle: 'Spona', articulate: 'Kloubový model', blob: 'Měkké spojení', skin: 'Kostra', sweep: 'Tažení po křivce', loft: 'Přechod profilů', deform: 'Deformace', lattice: 'Mřížka', softmove: 'Měkký posun', subdiv: 'Vyhlazení dělením', sculpt: 'Sochání', remesh: 'Přesíťování', hollow: 'Vydutění', flatbase: 'Plochá podstava', pegsplit: 'Konektory', puzzle: 'Rozdělit na díly', libpart: 'Vložený díl', ribs: 'Žebra', jointpart: 'Kloubový spoj', curvecut: 'Rozříznout křivkou', text3d: 'Text', movefaces: 'Posunout plochy', boxpose: 'Poloha krabičky', latch: 'Západka', hinge: 'Pant', shell: 'Skořepina', hole: 'Díra', sketch: 'Skica', extrude: 'Vysunutí', revolve: 'Rotace', box: 'Krychle', cylinder: 'Válec', sphere: 'Koule', cone: 'Kužel', torus: 'Torus',
+const FEATURE_LABEL = { spring: 'Pružina', buckle: 'Spona', articulate: 'Kloubový model', blob: 'Měkké spojení', skin: 'Kostra', sweep: 'Tažení po křivce', loft: 'Přechod profilů', deform: 'Deformace', lattice: 'Mřížka', softmove: 'Měkký posun', subdiv: 'Vyhlazení dělením', sculpt: 'Sochání', remesh: 'Přesíťování', hollow: 'Vydutění', flatbase: 'Plochá podstava', pegsplit: 'Konektory', puzzle: 'Rozdělit na díly', libpart: 'Vložený díl', ribs: 'Žebra', jointpart: 'Kloubový spoj', curvecut: 'Rozříznout křivkou', text3d: 'Text', movefaces: 'Posunout plochy', boxpose: 'Poloha krabičky', latch: 'Západka', hinge: 'Pant', shell: 'Skořepina', hole: 'Díra', sketch: 'Skica', extrude: 'Vysunutí', revolve: 'Rotace', box: 'Krychle', cylinder: 'Válec', sphere: 'Koule', cone: 'Kužel', torus: 'Torus',
   fillet: 'Zaoblení', chamfer: 'Zkosení', combine: 'Kombinovat', move: 'Přesunout', rotate: 'Otočit', center: 'Zarovnat', offsetface: 'Upravit plochu', faceedit: 'Modelovat plochy', splitface: 'Rozdělit plochu', bendface: 'Ohnout plochu', splitbody: 'Rozříznout', thread: 'Závit', texture: 'Textura povrchu', bolt: 'Šroub', nut: 'Matice', scale: 'Měřítko', mirror: 'Zrcadlit', pattern: 'Pole', import: 'Import', del: 'Odstranit těleso' };
 let blobResolver = () => null;
 const blobCache = new Map();
@@ -3600,6 +3600,103 @@ function sectionNear(polys, a, x, Q) {
    y = 0. The female is a flat sleeve with windows in its sides near the back of the cavity; the male has a centre
    tongue and two springy prongs whose hooks snap into the windows (press them to release). The prongs bend in the
    bed's plane, which is how printed layers flex best; the sleeve's roof is one bridge. */
+/* ---------- Součásti › Pružina: springs that print without supports and work ----------
+   comp   – helical compression spring standing on the bed; the wire is a rhombus (its lower faces at 45°, so every
+            coil prints on the one below without support) between two flat end rings
+   flat   – zig-zag (serpentine) spring printed flat: it gives in its length, pulled or pushed, with pads at the ends
+   spiral – flat spiral (clock) spring: a hub in the middle, an eye at the outer end; it turns back when wound */
+const SPRING_GAP = 0.6; /* the least gap between coils or bends that still prints apart */
+function springCircle(c, r, n = 48, flat = 0) {
+  const pts = [];
+  for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; let x = r * Math.cos(a), y = r * Math.sin(a); if (flat > 0 && y > r - flat) y = r - flat; pts.push([c[0] + x, c[1] + y]); }
+  return pts;
+}
+/* a band of width t round a centre line (open polyline), ends cut square */
+function springBand(pts, t) {
+  const L = [], R = [], n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    L.push([pts[i][0] - dy * t / 2, pts[i][1] + dx * t / 2]); R.push([pts[i][0] + dy * t / 2, pts[i][1] - dx * t / 2]);
+  }
+  const loop = L.concat(R.reverse());
+  return KK.area2D(loop) < 0 ? loop.reverse() : loop;
+}
+const SP_B = { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] };
+function springParts(f) {
+  const kind = f.kind || 'comp', info = {};
+  if (kind === 'comp') {
+    /* the ends: one dead turn at each end filled flat – below the first turn down to the bed, above the last up to the
+       top – so the spring stands on a flat ring and has a flat top, and every part still rests on the part below */
+    const D = Math.max(4, Number(f.cD) || 20), d = Math.max(0.8, Number(f.cd) || 2), L = Math.max(3 * d, Number(f.cL) || 30), n = Math.max(1, Number(f.cn) || 5);
+    const ends = f.cEnds !== false, rc = D / 2 - d / 2, turns = n + (ends ? 2 : 0);
+    if (rc - d / 2 < 0.8) throw new Error('Drát je na tento průměr příliš silný');
+    /* the wire's section: a rhombus (lower faces at 45°) with short upright sides w, so no two corners meet */
+    const w = Math.min(0.1, d * 0.05), z0 = d / 2 + w, z1 = L - d / 2 - w, p = (z1 - z0) / turns;
+    if (p < d + 2 * w + SPRING_GAP - 1e-9) throw new Error(`Závity by se dotýkaly – zmenšete počet závitů nebo tloušťku drátu, nebo prodlužte pružinu (nejvíc ${Math.max(1, Math.floor((z1 - z0) / (d + 2 * w + SPRING_GAP)) - (ends ? 2 : 0))} pracovních závitů)`);
+    /* one sweep along the whole helix; at the ends (dead turns) the section reaches down to the bed or up to the top,
+       and turns back to the plain wire over a short steep step (dl of a turn) */
+    const dl = 0.03, seg = 48, N = Math.max(12, Math.ceil(turns * seg)), rings = [];
+    const prof = tt => {
+      const zc = z0 + p * tt;
+      let lo = [zc - w, zc - w - d / 2], hi = [zc + w, zc + w + d / 2];
+      if (ends && tt < 1) { const k = tt < 1 - dl ? 0 : (tt - (1 - dl)) / dl; lo = [lo[0] * k, lo[1] * k]; }
+      if (ends && tt > turns - 1) { const k = tt > turns - 1 + dl ? 0 : 1 - (tt - (turns - 1)) / dl; hi = [L - (L - hi[0]) * k, L - (L - hi[1]) * k]; }
+      return [[-d / 2, lo[0]], [0, lo[1]], [d / 2, lo[0]], [d / 2, hi[0]], [0, hi[1]], [-d / 2, hi[0]]];
+    };
+    const ts = []; for (let j = 0; j <= N; j++) ts.push(turns * j / N);
+    if (ends) for (const x of [1 - dl, 1, turns - 1, turns - 1 + dl]) if (!ts.some(y => Math.abs(y - x) < 1e-9)) ts.push(x);
+    ts.sort((x, y) => x - y);
+    for (const tt of ts) { const th = 2 * Math.PI * tt, c = Math.cos(th), s2 = Math.sin(th); rings.push(prof(tt).map(([o, z]) => [(rc + o) * c, (rc + o) * s2, z])); }
+    const out = [], add = v => { const q = KK.mkPoly(v); if (q) out.push(q); }, m = 6, R = rings.length - 1;
+    for (let j = 0; j < R; j++) for (let k = 0; k < m; k++) { const k1 = (k + 1) % m, A = rings[j][k], B = rings[j][k1], C = rings[j + 1][k1], Dd = rings[j + 1][k]; add([A, B, C]); add([A, C, Dd]); }
+    add(rings[0].slice().reverse()); add(rings[R].slice());
+    const polys = KK.fixOrientation(out);
+    Object.assign(info, { travel: n * (p - d - 2 * w), pitch: p, gap: p - d - 2 * w, L, D });
+    return { polys, info };
+  }
+  if (kind === 'flat') {
+    const Lp = Math.max(6, Number(f.fL) || 40), W = Math.max(4, Number(f.fW) || 15), t = Math.max(0.6, Number(f.ft) || 1.2), h = Math.max(0.6, Number(f.fh) || 6), n = Math.max(2, Math.round(Number(f.fn) || 6));
+    const s = Lp / n, r = s / 2, A = W / 2 - r - t / 2;
+    if (s - t < SPRING_GAP - 1e-9) throw new Error(`Ohyby by se dotýkaly – zmenšete počet ohybů nebo tloušťku pásku (nejvíc ${Math.max(2, Math.floor(Lp / (t + SPRING_GAP)))} ohybů)`);
+    if (A < 0) throw new Error('Pružina je na tolik ohybů příliš úzká – rozšiřte ji nebo přidejte ohyby');
+    /* the centre line: beams across the width, joined by half circles on alternate sides */
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const x = i * s, up = i % 2 === 0;
+      pts.push([x, up ? -A : A], [x, up ? A : -A]);
+      if (i < n) { const cy = up ? A : -A; for (let k = 1; k < 16; k++) { const a = Math.PI - Math.PI * k / 16; pts.push([x + r + r * Math.cos(a), cy + (up ? 1 : -1) * r * Math.sin(a)]); } }
+    }
+    const P = Math.max(4, t * 3, Number(f.fhole) > 0 ? Number(f.fhole) + 3 : 0), hole = Number(f.fhole) || 0, pad = f.fpad !== false;
+    const prof = [{ t: 'poly', pts: springBand(pts, t), closed: true }];
+    if (pad) {
+      for (const [x0, x1] of [[-P, t / 2], [n * s - t / 2, n * s + P]]) {
+        prof.push({ t: 'poly', pts: [[x0, -W / 2], [x1, -W / 2], [x1, W / 2], [x0, W / 2]], closed: true });
+        if (hole > 0) prof.push({ t: 'poly', pts: springCircle([(x0 + x1) / 2 + (x0 < 0 ? -t / 4 : t / 4), 0], hole / 2, 32), closed: true });
+      }
+    }
+    let polys = KK.extrudeProfiles(prof, SP_B, 0, h);
+    polys = KK.translate(polys, [pad ? P : 0, 0, 0]);
+    Object.assign(info, { gap: s - t, len: n * s + (pad ? 2 * P : t), W });
+    return { polys, info };
+  }
+  /* spiral */
+  const D = Math.max(10, Number(f.sD) || 40), n = Math.max(1, Number(f.sn) || 4), t = Math.max(0.6, Number(f.st) || 1.2), h = Math.max(0.6, Number(f.sh) || 6);
+  const Rh = Math.max(2, (Number(f.sDh) || 10) / 2), hole = Math.max(0, Number(f.shole) || 0), eR = Math.max(2.6, t + 1.6);
+  if (hole && hole / 2 > Rh - 1) throw new Error('Otvor je větší než náboj – zmenšete otvor nebo zvětšete náboj');
+  const r0 = Rh - t * 0.3, r1 = D / 2 - eR, pitch = (r1 - r0) / n;
+  if (r1 <= r0) throw new Error('Náboj je na tento průměr příliš velký');
+  if (pitch - t < SPRING_GAP - 1e-9) throw new Error(`Závity by se dotýkaly – zmenšete počet závitů nebo tloušťku pásku (nejvíc ${Math.max(1, Math.floor((r1 - r0) / (t + SPRING_GAP)))} závitů)`);
+  const pts = [], M = Math.max(24, Math.ceil(n * 72));
+  for (let i = 0; i <= M; i++) { const th = 2 * Math.PI * n * i / M, r = r0 + (r1 - r0) * i / M; pts.push([r * Math.cos(th), r * Math.sin(th)]); }
+  const e = pts[pts.length - 1], eh = Math.max(1.2, 2 * (eR - Math.max(1.2, t)));
+  const prof = [{ t: 'poly', pts: springBand(pts, t), closed: true }, { t: 'poly', pts: springCircle([0, 0], Rh, 48), closed: true }, { t: 'poly', pts: springCircle(e, eR, 32), closed: true }];
+  if (hole > 0) prof.push({ t: 'poly', pts: springCircle([0, 0], hole / 2, 32, f.sflat ? hole * 0.18 : 0), closed: true });
+  prof.push({ t: 'poly', pts: springCircle(e, eh / 2, 24), closed: true });
+  const polys = KK.extrudeProfiles(prof, SP_B, 0, h);
+  Object.assign(info, { gap: pitch - t, D, eyeHole: eh });
+  return { polys, info };
+}
 function buckleParts(f) {
   /* below 14 mm the buckle is the narrow kind: no centre tongue, 1.2 mm walls and prongs, smaller hooks and longer
      prongs (thin prongs bend more gently over a longer length) – it holds less, enough for a watch strap or a bracelet.
@@ -4536,6 +4633,12 @@ function step(state, f) {
         .concat(segs.slice(1).map((p, i) => ({ id: f.id + (i ? '_' + i : ''), name: base + ' – článek ' + (i + 2), polys: p, from: f.id })));
       break;
     }
+    case 'spring': {
+      const S = springParts(f), p0 = (f.pos || [0, 0, 0]).map(Number), bb = KK.bbox(S.polys);
+      const nm = { comp: 'Pružina tlačná', flat: 'Pružina plochá', spiral: 'Pružina spirálová' }[f.kind || 'comp'];
+      out = bodies.concat([{ id: f.id, name: nm, polys: KK.translate(S.polys, [p0[0] - (bb.min[0] + bb.max[0]) / 2, p0[1] - (bb.min[1] + bb.max[1]) / 2, p0[2] - bb.min[2]]), from: f.id }]);
+      break;
+    }
     case 'buckle': {
       const B = buckleParts(f), p0 = (f.pos || [0, 0, 0]).map(Number);
       out = bodies.concat([{ id: f.id, name: 'Spona – samice', polys: KK.translate(B.female, [p0[0], p0[1] - B.Wf / 2 - 3, p0[2]]), from: f.id },
@@ -4604,7 +4707,7 @@ function makeRebuilder() {
   };
 }
 
-return { flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
+return { flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
 })();
 
 
