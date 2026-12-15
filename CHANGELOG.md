@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 2.88
+
+- **Textura s motivem ze SVG – opraveno pomalé počítání**:
+  - motiv, ve kterém tvary leží v díře jiného tvaru (text uvnitř kruhu či rámečku), se na rovné ploše počítal booleany pro každou kopii – náhled trval sekundy, výsledek desítky sekund. Teď se staví přímo: náhled na zkušebním logu (rámeček s textem) z 4,8 s na 0,1 s, motivy přesahující přes okraj plochy z 9,5 s na 1,7 s;
+  - u takových motivů navíc vznikaly ve výsledné síti díry (podlaha pod textem uvnitř rámečku se zdvojila) – opraveno na válci i na rovné ploše;
+  - při načtení SVG se slučovalo víc, než mělo (text uvnitř kruhu se slil s kruhem) – slučují se jen tvary, které se opravdu překrývají.
+- **Import SVG / DXF – velikost a poloha**: v dialogu importu nová pole **Šířka** a **Výška** (poměr stran zůstává) a **Posun X / Y**, a **táhlo v pohledu**: Velikost (zvětšuje a zmenšuje kolem středu kresby) nebo Posun.
+
 ## Beta 2.87
 
 - **Otevírání souborů v telefonu**: na Androidu výběr souborů ukazuje všechny soubory – dřív byly STL, OBJ, DXF (a u motivu textury i SVG) zašedlé, protože Android jejich typ podle přípony nezná. Typ se pozná po výběru.

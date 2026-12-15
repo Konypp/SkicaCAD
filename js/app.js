@@ -8139,41 +8139,88 @@ function skImpHTML() {
     + `<div class="frow wide"><button class="btn" data-impdone="1">Hotovo</button></div>`;
 }
 function startImport2D(info) {
+  const pivot = new THREE.Object3D(); scene.add(pivot);
+  const w0 = info.bbox[2] - info.bbox[0] || 1, h0 = info.bbox[3] - info.bbox[1] || 1, r3 = x => Math.round(x * 1000) / 1000;
   const c = {
-    plane: 'XY', scale: info.scale, center: info.ext === 'svg',
+    plane: 'XY', scale: info.scale, center: info.ext === 'svg', dx: 0, dy: 0, gz: 'scale', drag: null,
     init() {
-      const w = info.bbox[2] - info.bbox[0], h = info.bbox[3] - info.bbox[1];
       const skipped = Object.entries(info.skipped || {}).map(([k, v]) => `${k} (${v})`).join(', ');
       openDialog({
         title: 'Import ' + info.ext.toUpperCase(), icon: 'import',
         fields: [{ k: 'note', id: 'info' }, { k: 'opt', id: 'plane', label: 'Rovina skici', options: [['XY', 'XY (půdorys)'], ['XZ', 'XZ (nárys)'], ['YZ', 'YZ (bokorys)']], value: 'XY' },
-          { k: 'num', id: 'scale', label: 'Měřítko', unit: 'mm/j.', value: this.scale }, { k: 'chk', id: 'center', label: 'Vycentrovat na počátek', value: this.center }, { k: 'note', id: 'n' }],
+          { k: 'num', id: 'w', label: 'Šířka', value: r3(w0 * this.scale) }, { k: 'num', id: 'h', label: 'Výška', value: r3(h0 * this.scale) },
+          { k: 'num', id: 'scale', label: 'Měřítko', unit: 'mm/j.', value: this.scale }, { k: 'chk', id: 'center', label: 'Vycentrovat na počátek', value: this.center },
+          { k: 'num', id: 'dx', label: 'Posun X', value: 0 }, { k: 'num', id: 'dy', label: 'Posun Y', value: 0 },
+          { k: 'seg', id: 'gz', label: 'Táhlo', options: [['scale', 'Velikost'], ['move', 'Posun']], value: this.gz },
+          { k: 'note', id: 'n' }],
         onChange: id => {
           if (id === 'plane') this.plane = dlg.get('plane');
           if (id === 'scale') { const v = dlg.get('scale'); if (v > 0) this.scale = v; }
+          /* a size keeps the proportions: width and height set the same scale */
+          if (id === 'w') { const v = dlg.get('w'); if (v > 0) this.scale = v / w0; }
+          if (id === 'h') { const v = dlg.get('h'); if (v > 0) this.scale = v / h0; }
           if (id === 'center') this.center = dlg.get('center');
-          this.update();
+          if (id === 'dx' || id === 'dy') { const v = dlg.get(id); if (isFinite(v)) this[id] = v; }
+          if (id === 'gz') { this.gz = dlg.get('gz'); transform.setMode(this.gz === 'move' ? 'translate' : 'scale'); }
+          this.update(id);
         }
       });
-      this.base = `${info.name}.${info.ext} · ${plural(info.ents.length, 'prvek', 'prvky', 'prvků')} · ${fmtc(w, 2)} × ${fmtc(h, 2)} jednotek`;
+      this.base = `${info.name}.${info.ext} · ${plural(info.ents.length, 'prvek', 'prvky', 'prvků')} · ${fmtc(w0, 2)} × ${fmtc(h0, 2)} jednotek`;
       this.warn = (info.unitsKnown ? '' : 'Jednotky v souboru nejsou uvedené, zkontrolujte měřítko. ') + (skipped ? 'Přeskočeno: ' + skipped + '.' : '');
       dlg.set('n', this.warn);
+      transform.setMode('scale'); transform.setSpace('local'); transform.attach(pivot);
+      transform.addEventListener('objectChange', this.onGizmo); transform.addEventListener('dragging-changed', this.onDrag);
       this.update();
     },
-    ents() { const r = info, cx = this.center ? (r.bbox[0] + r.bbox[2]) / 2 : 0, cy = this.center ? (r.bbox[1] + r.bbox[3]) / 2 : 0; return transformEnts(r.ents, this.scale, cx, cy); },
-    update() {
-      const w = (info.bbox[2] - info.bbox[0]) * this.scale, h = (info.bbox[3] - info.bbox[1]) * this.scale;
+    /* the middle of the drawing as placed (sketch coordinates) */
+    mid() { const cx = this.center ? 0 : (info.bbox[0] + info.bbox[2]) / 2 * this.scale, cy = this.center ? 0 : (info.bbox[1] + info.bbox[3]) / 2 * this.scale; return [cx + this.dx, cy + this.dy]; },
+    ents() {
+      const r = info, cx = this.center ? (r.bbox[0] + r.bbox[2]) / 2 : 0, cy = this.center ? (r.bbox[1] + r.bbox[3]) / 2 : 0, E = transformEnts(r.ents, this.scale, cx, cy);
+      return this.dx || this.dy ? E.map(e => translateEnt(e, this.dx, this.dy)) : E;
+    },
+    update(from) {
+      const w = w0 * this.scale, h = h0 * this.scale;
       dlg.set('info', `${this.base} → ${fmtc(w, 2)} × ${fmtc(h, 2)} mm`);
+      if (from !== 'w') dlg.set('w', r3(w)); if (from !== 'h') dlg.set('h', r3(h)); if (from !== 'scale') dlg.set('scale', Math.round(this.scale * 1e6) / 1e6);
+      if (from !== 'dx') dlg.set('dx', r3(this.dx)); if (from !== 'dy') dlg.set('dy', r3(this.dy));
       clearGroup(G.preview);
-      G.preview.add(sketchLines(Engine.PLANES[this.plane], this.ents(), tok.sketch, 0.05));
-      setPrompt('Zkontrolujte velikost a umístění, pak potvrďte. Vznikne nová skica.');
+      const P = Engine.PLANES[this.plane];
+      G.preview.add(sketchLines(P, this.ents(), tok.sketch, 0.05));
+      if (!this.drag) { const m = this.mid(); pivot.position.copy(P3(P, m[0], m[1])); pivot.scale.set(1, 1, 1); pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(P.u), v3(P.v), v3(P.n))); }
+      setPrompt('Táhlem (nebo Šířkou a Výškou) nastavte velikost, Posunem polohu; pak potvrďte. Vznikne nová skica.');
       requestRender();
     },
+    onGizmo: null, onDrag: null,
     ok() {
       const n = doc.features.filter(x => x.type === 'sketch').length + 1;
       return { id: newId(), type: 'sketch', name: `Skica ${n} (${info.name})`, plane: Engine.PLANES[this.plane], ents: this.ents() };
     },
+    cleanup() {
+      transform.removeEventListener('objectChange', this.onGizmo); transform.removeEventListener('dragging-changed', this.onDrag);
+      transform.detach(); transform.setMode('translate'); transform.setSpace('world'); scene.remove(pivot); controls.enabled = true;
+    },
     after() { setTimeout(() => toast('Skica z importu je hotová. Profily vysunete příkazem Vysunutí (E).'), 400); }
+  };
+  /* the gizmo: Velikost scales the drawing about its middle (the same in both directions, whichever arrow is pulled),
+     Posun moves it in the sketch plane */
+  c.onDrag = e => {
+    controls.enabled = !e.value;
+    if (e.value) { const m = c.mid(); c.drag = { scale: c.scale, mid: m, dx: c.dx, dy: c.dy }; }
+    else { c.drag = null; c.update(); }
+  };
+  c.onGizmo = () => {
+    if (!c.drag) return;
+    const P = Engine.PLANES[c.plane];
+    if (c.gz === 'scale') {
+      const s = pivot.scale, k = [s.x, s.y, s.z].reduce((best, x) => (Math.abs(x - 1) > Math.abs(best - 1) ? x : best), 1);
+      if (!(k > 0.001)) return;
+      c.scale = c.drag.scale * k;
+      /* the middle stays where it is */
+      if (!c.center) { const m0 = c.drag.mid, mc = [(info.bbox[0] + info.bbox[2]) / 2 * c.scale, (info.bbox[1] + info.bbox[3]) / 2 * c.scale]; c.dx = m0[0] - mc[0]; c.dy = m0[1] - mc[1]; }
+    } else {
+      const q = P2(P, pivot.position), m0 = c.drag.mid; c.dx = c.drag.dx + q[0] - m0[0]; c.dy = c.drag.dy + q[1] - m0[1];
+    }
+    c.update();
   };
   beginCmd(c); c.init();
   const P = Engine.PLANES[c.plane], ents = c.ents(), bb = new THREE.Box3();

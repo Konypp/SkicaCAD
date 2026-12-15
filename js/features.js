@@ -1239,6 +1239,13 @@ function simplifyLoop(L, tol) {
   const out = L.filter((q, i) => keep[i]);
   return out.length >= 3 ? out : L;
 }
+/* motif outlines nested in another one's hole (text inside a ring): each outline's container is the smallest hole of
+   another outline that holds it; the floor of a hole leaves out the outlines standing in it */
+function motifNesting(items) {
+  const holes = []; items.forEach((it, i) => it.holes.forEach(H => holes.push({ i, H, a: Math.abs(KK.area2D(H)) })));
+  holes.sort((x, y) => x.a - y.a);
+  return items.map((it, i) => { const q = it.outer[0]; const h = holes.find(o => o.i !== i && KK.inPoly2D(q, o.H)); return h ? h.H : null; });
+}
 /* the motif band built directly (no booleans): the floor is the band with the motifs as holes, then the motifs' walls
    and tops (raised) or the recesses (sunk), triangulated with earcut; the band is cut at a seam that runs between the
    motifs. Returns null when it cannot be used (motifs overlapping one another, or no free place for the seam). */
@@ -1281,11 +1288,12 @@ function texMotifFast(regs, place, C, z0, z1, h, cut, fl, e) {
   };
   const rect = [[sA, z0], [sA + C, z0], [sA + C, z1], [sA, z1]];
   /* the floor: the band minus the motifs; inside a motif's own holes the floor shows again */
-  cap(rect, its.map(it => cw(it.outer)), fl, true);
+  const box = motifNesting(its);
+  cap(rect, its.filter((it, i) => !box[i]).map(it => cw(it.outer)), fl, true);
   const top = cut ? -h : h;
   for (const it of its) {
     const O = ccw(it.outer), Hs = it.holes.map(cw);
-    for (const H of Hs) cap(ccw(H), [], fl, true);
+    for (let k = 0; k < Hs.length; k++) cap(ccw(Hs[k]), its.filter((o, i) => box[i] === it.holes[k]).map(o => cw(o.outer)), fl, true);
     cap(O, Hs, top, true);
     /* walls: round the outline facing out (raised) or in (sunk); round a hole the other way */
     if (!cut) { wall(O, fl, top); for (const H of Hs) wall(H, fl, top); }
@@ -1300,7 +1308,11 @@ function motifSolids(loops, B, za, zb) {
   const ord = items.map((x, i) => i).sort((a, b) => items[a].bb[0] - items[b].bb[0]);
   for (let x = 0; x < ord.length; x++) for (let y = x + 1; y < ord.length; y++) {
     const A = items[ord[x]].bb, Bb = items[ord[y]].bb; if (Bb[0] > A[1]) break;
-    if (Bb[2] <= A[3] && A[2] <= Bb[3]) par[find(ord[x])] = find(ord[y]);
+    /* only outlines that really overlap are united (a letter in a ring's hole only shares the box) */
+    if (Bb[2] <= A[3] && A[2] <= Bb[3] && find(ord[x]) !== find(ord[y])) {
+      const ra = items[ord[x]].r, rb = items[ord[y]].r;
+      if (regionsOverlap({ pts: ra.outer, holes: ra.holes, bb: [A[0], A[2], A[1], A[3]] }, { pts: rb.outer, holes: rb.holes, bb: [Bb[0], Bb[2], Bb[1], Bb[3]] })) par[find(ord[x])] = find(ord[y]);
+    }
   }
   const groups = new Map(); items.forEach((it, i) => { const g = find(i); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(it.r); });
   const out = [];
@@ -1321,7 +1333,7 @@ function motifRegions(sk, f) {
    so the motif can be built straight in (texMotifFast) instead of by booleans for every copy. Each group of overlapping
    profiles is extruded 1 mm, united (pairwise, as a tree) and the outline of its top face read back. Returns closed loops. */
 function unionOutlines(loops) {
-  const regs = regions({ ents: loops.map(pts => ({ t: 'poly', pts, closed: true })) }).map(r => {
+  const regs = regions({ ents: loops.map(pts => ({ t: 'poly', pts, closed: true })) }).filter(r => r.depth % 2 === 0).map(r => { /* even-odd, as a drawing is filled */
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of r.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     return { pts: KK.area2D(r.pts) > 0 ? r.pts : r.pts.slice().reverse(), holes: r.holes.map(h => (KK.area2D(h.pts) < 0 ? h.pts : h.pts.slice().reverse())), bb: [x0, y0, x1, y1] };
   });
@@ -1497,7 +1509,7 @@ function texPlaneTool(polys, f, sketches, preview) {
 }
 /* a motif on a flat face, built straight in (no booleans) when every motif lies wholly on the face and none overlaps
    another: the face is replaced by itself with the motifs as holes, plus their walls and tops (or recesses) */
-function texPlaneMotifFast(polys, f, sketches) {
+function texPlaneMotifFast(polys, f, sketches, preview) {
   const sk = f.ents ? { ents: f.ents } : sketches.get(f.sketch); if (!sk) return null;
   const regs = motifRegions(sk, f); if (!regs.length) return null;
   const P = texPlaneFace(polys, { ...f, margin: 0 }), Pm = Number(f.margin) > 0 ? texPlaneFace(polys, f) : P;
@@ -1514,10 +1526,10 @@ function texPlaneMotifFast(polys, f, sketches) {
     const mp = q => { const x = (q[0] - cx) * k + ox, y = (q[1] - cy) * k + oy; return [fc[0] + x * ca - y * sa, fc[1] + x * sa + y * ca]; };
     for (const r of regs) items.push({ outer: simplifyLoop(r.pts.map(mp), 0.01), holes: r.holes.map(hh => simplifyLoop(hh.pts.map(mp), 0.01)) });
   }
-  /* every motif on the face (inside the margin, clear of its holes) and none crossing another */
+  /* motifs wholly on the face (inside the margin, clear of its holes) go straight in; those crossing its outline are cut to
+     it by a boolean of their own; those off the face are left out. None may cross another. */
   const inside = q => KK.inPoly2D(q, Pm.outer) && !Pm.holes.some(H => KK.inPoly2D(q, H));
-  if (!items.every(it => it.outer.every(inside))) return null;
-  if (P.holes.some(H => items.some(it => H.some(q => KK.inPoly2D(q, it.outer))))) return null;
+  const kind = items.map(it => { const n = it.outer.filter(inside).length; return n === it.outer.length && !P.holes.some(H => H.some(q => KK.inPoly2D(q, it.outer))) ? 'in' : n ? 'edge' : 'out'; });
   const bb = items.map(it => { const a = it.outer.map(q => q[0]), b = it.outer.map(q => q[1]); return [Math.min(...a), Math.max(...a), Math.min(...b), Math.max(...b)]; });
   const ord = bb.map((b, i) => i).sort((a, b) => bb[a][0] - bb[b][0]);
   const inSolid = (q, it) => KK.inPoly2D(q, it.outer) && !it.holes.some(H => KK.inPoly2D(q, H));
@@ -1536,17 +1548,42 @@ function texPlaneMotifFast(polys, f, sketches) {
     for (let i = 0; i < ix.length; i += 3) { const a = pts[ix[i]], b = pts[ix[i + 1]], c = pts[ix[i + 2]]; const ar = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); const A = [a[0], a[1], z], Bq = [b[0], b[1], z], Cq = [c[0], c[1], z]; tris.push((ar > 0) === up ? [A, Bq, Cq] : [A, Cq, Bq]); }
   };
   const wall = (L, za, zb) => { for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; tris.push([[a[0], a[1], za], [b[0], b[1], za], [b[0], b[1], zb]], [[a[0], a[1], za], [b[0], b[1], zb], [a[0], a[1], zb]]); } };
-  cap(ccw(P.outer), P.holes.map(cw).concat(items.map(it => cw(it.outer))), 0, true);
+  const all = items; { const d = items.filter((it, i) => kind[i] === 'in'); items.length = 0; items.push(...d); }
+  const edgeItems = all.filter((it, i) => kind[i] === 'edge');
+  const box = motifNesting(items);
+  if (!preview) cap(ccw(P.outer), P.holes.map(cw).concat(items.filter((it, i) => !box[i]).map(it => cw(it.outer))), 0, true);
   const top = cut ? -h : h;
   for (const it of items) {
     const O = ccw(it.outer), Hs = it.holes.map(cw);
-    for (const H of Hs) cap(ccw(H), [], 0, true);
+    for (let k = 0; k < Hs.length; k++) cap(ccw(Hs[k]), items.filter((o, i) => box[i] === it.holes[k]).map(o => cw(o.outer)), 0, true);
     cap(O, Hs, top, true);
     if (!cut) { wall(O, 0, top); for (const H of Hs) wall(H, 0, top); } else { wall(cw(O), top, 0); for (const H of Hs) wall(ccw(H), top, 0); }
   }
   const m = [P.u[0], P.u[1], P.u[2], 0, P.v[0], P.v[1], P.v[2], 0, P.n[0], P.n[1], P.n[2], 0, P.o[0], P.o[1], P.o[2], 1];
+  /* the motifs crossing the outline: plain prisms reaching into the body, cut to the face by one boolean */
+  let edgeTool = [];
+  if (edgeItems.length) {
+    const et = [], save = tris.length;
+    for (const it of edgeItems) {
+      const O = ccw(it.outer), Hs = it.holes.map(cw), za = cut ? -h : -0.5, zb = cut ? 1 : h;
+      const tl = tris.length; cap(O, Hs, zb, true); cap(O, Hs, za, false);
+      wall(O, za, zb); for (const H of Hs) wall(H, za, zb);
+      et.push(...tris.splice(tl));
+    }
+    tris.length = save;
+    const Bz = { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] };
+    const lim = KK.extrudeProfiles([{ t: 'poly', pts: Pm.outer }, ...Pm.holes.map(hh => ({ t: 'poly', pts: hh }))], Bz, -h - 2, h + 2);
+    edgeTool = KK.transform(KK.boolean(KK.fixOrientation(et.map(t => KK.mkPoly(t)).filter(Boolean)), lim, 'intersect'), m);
+  }
+  if (preview) { /* the motifs alone, closed underneath */
+    for (const it of items) cap(ccw(it.outer), it.holes.map(cw), 0, false);
+    return KK.transform(tris.map(t => KK.mkPoly(t)).filter(Boolean), m).concat(edgeTool);
+  }
+  if (!items.length && !edgeTool.length) throw new Error('Na plochu se nevešlo nic z motivu');
   const add = KK.transform(tris.map(t => KK.mkPoly(t)).filter(Boolean), m);
-  return KK.fixOrientation(KK.weldT(kept.concat(add))); /* welding only: merging the big holed face again would be slow */
+  let res = KK.fixOrientation(KK.weldT(kept.concat(add))); /* welding only: merging the big holed face again would be slow */
+  if (edgeTool.length) res = KK.boolean(res, edgeTool, cut ? 'subtract' : 'union');
+  return res;
 }
 /* a pattern of cells on a flat face, built straight in: the face is replaced by itself with the cells' footprints as holes,
    plus the cells' walls and tops (raised) or recesses (sunk). No boolean, so it stays quick however many cells. */
@@ -1687,7 +1724,7 @@ function textureApply(polys, f, sketches) {
 }
 /* what the preview shows: the motif or the band */
 function textureTool(f, sketches, polys) {
-  if (f.kind === 'plane') return f.mode === 'motif' ? texPlaneTool(polys, f, sketches, true) : texPlaneCellsFast(polys, f, true);
+  if (f.kind === 'plane') return f.mode === 'motif' ? (texPlaneMotifFast(polys, f, sketches, true) || texPlaneTool(polys, f, sketches, true)) : texPlaneCellsFast(polys, f, true);
   if (!(Number(f.r) > 0) || !f.ax || !f.c) throw new Error('Vyberte válcovou plochu');
   return texWrap(f.mode === 'motif' ? texMotif(f, sketches).top : texBand(f).top, f, true);
 }

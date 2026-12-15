@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 2.87, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 2.88, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -269,7 +269,7 @@ Exportují se jen viditelná tělesa; co nechcete, skryjte okem v Prohlížeči.
 
 **Import sítě (STL, OBJ).** Nastavíte jednotky, měřítko, vycentrování, položení na rovinu XY a operaci. Velmi podrobný model aplikace nabídne zjednodušit na zvolený počet trojúhelníků. Soubor nad 400 MB odmítne.
 
-**Import obrysu (DXF, SVG).** Vznikne nová skica na zvolené rovině s nastaveným měřítkem; obrys pak vysunete. DXF a SVG jde vložit i přímo na záložce SKICA.
+**Import obrysu (DXF, SVG).** Vznikne nová skica na zvolené rovině; obrys pak vysunete. Velikost nastavíte Šířkou nebo Výškou (poměr stran zůstává), Měřítkem nebo táhlem v pohledu (Táhlo: Velikost – zvětšuje a zmenšuje kolem středu kresby), polohu Posunem X / Y nebo táhlem Posun. DXF a SVG jde vložit i přímo na záložce SKICA.
 
 Soubor můžete také přetáhnout myší do pohledu.
 
