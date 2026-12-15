@@ -1,5 +1,12 @@
 # Changelog
 
+## Beta 2.87
+
+- **Otevírání souborů v telefonu**: na Androidu výběr souborů ukazuje všechny soubory – dřív byly STL, OBJ, DXF (a u motivu textury i SVG) zašedlé, protože Android jejich typ podle přípony nezná. Typ se pozná po výběru.
+- **Soubor › Otevřít otevře cokoli, co SkicaCAD umí**: návrh (.json, .zip) otevře, model STL / OBJ nebo kresbu DXF / SVG rovnou importuje. Totéž platí pro přetažení souboru do okna.
+- **Sdílet → SkicaCAD (Android)**: nainstalovaná aplikace se nabízí v nabídce Sdílet ve správci souborů (i v e-mailu, Discordu…); sdílený soubor se otevře nebo importuje. Pozná i soubor bez přípony (STL, návrh, SVG podle obsahu). Android si novou nabídku aplikace načte při další aktualizaci nainstalované aplikace (obvykle do dne), jinak pomůže aplikaci odinstalovat a znovu nainstalovat.
+- **Otevřít v programu → SkicaCAD (Windows, macOS, ChromeOS)**: nainstalovaná aplikace se zaregistruje pro .stl, .obj, .dxf, .svg a návrhy SkicaCAD.
+
 ## Beta 2.86
 
 - **Textura na rovné ploše vyplní celou plochu**: s volbou Vyplnit k okraji teď vzor sahá až ke všem okrajům plochy – u kamínků zůstával u jednoho okraje holý pruh, u ostatních vzorů (hlavně natočených a na kulatých plochách) chyběly buňky podél okraje. Vzor se rozloží s přesahem za plochu a ořízne se jejím obrysem; useknuté buňky u okraje zůstávají, vynechají se jen vlasově tenké zbytky (užší než 0,3 mm). Volba Jen celé buňky funguje jako dřív.

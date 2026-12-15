@@ -35,7 +35,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('skicacad-') && k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('skicacad-') && k !== CACHE && k !== FONT_CACHE && k !== 'skicacad-share').map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -50,6 +50,25 @@ self.addEventListener('message', (event) => {
 });
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+// Sdílení souboru do aplikace (Android: Sdílet → SkicaCAD): soubory se na chvíli uloží do cache 'skicacad-share'
+// a aplikace se otevře s ?share=1, odkud si je vyzvedne.
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'POST' || !new URL(req.url).pathname.endsWith('/share-target')) return;
+  event.respondWith((async () => {
+    try {
+      const data = await req.formData(), cache = await caches.open('skicacad-share');
+      for (const k of await cache.keys()) await cache.delete(k);
+      let i = 0;
+      for (const f of data.getAll('file')) {
+        if (!f || typeof f === 'string') continue;
+        await cache.put(`./shared/${Date.now()}-${i++}`, new Response(f, { headers: { 'content-type': f.type || 'application/octet-stream', 'x-name': encodeURIComponent(f.name || 'soubor') } }));
+      }
+    } catch (e) { /* the app says it got nothing */ }
+    return Response.redirect('./?share=1', 303);
+  })());
+});
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;

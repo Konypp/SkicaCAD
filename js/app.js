@@ -6979,7 +6979,7 @@ function startTexture(editIndex, f) {
           else if (id === 'fitw') { this.fitWidth(true); this.update(); }
           else if (id === 'svg') {
             if (bv === 'sketch') { delete v.ents; delete v.entsName; if (!v.sketch && dlg.get('sketch')) v.sketch = dlg.get('sketch'); this.update(); return; }
-            const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.svg,image/svg+xml';
+            const inp = document.createElement('input'); inp.type = 'file'; setAccept(inp, '.svg,image/svg+xml');
             inp.addEventListener('change', async () => {
               const file = inp.files && inp.files[0]; if (!file) return;
               try { this.loadSvg(await file.text(), file.name); } catch (e) { toast(e.message); }
@@ -7976,8 +7976,27 @@ async function loadStoredBlobs() {
   } catch (e) { idbOk = false; }
   pruneBlobs();
 }
+/* Android's file picker greys out files whose type it cannot tell from the extension (.stl, .obj, .dxf, .3mf…): there the
+   pickers show every file and the type is checked after choosing */
+const ANDROID = /Android/i.test(navigator.userAgent || '');
+const setAccept = (inp, accept) => { if (ANDROID) inp.removeAttribute('accept'); else inp.accept = accept; };
 function pickImportFile(accept) {
-  const inp = $('#importinput'); inp.accept = accept; inp.value = ''; inp.click();
+  const inp = $('#importinput'); setAccept(inp, accept); inp.value = ''; inp.click();
+}
+/* any file SkicaCAD reads, wherever it comes from (Otevřít, sharing it to the app, opening it with the app, dropping it):
+   a design (.json, .zip from SkicaCAD) is opened, a mesh or a drawing (.stl, .obj, .dxf, .svg) is imported */
+async function openAnyFile(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (ext === 'json' || ext === 'zip') { await openProjectFile(file); return; }
+  if (['stl', 'obj', 'dxf', 'svg'].includes(ext)) { await importFile(file); return; }
+  /* a file shared without a usable name: tell a design or an STL by its content */
+  const head = new Uint8Array(await file.slice(0, 84).arrayBuffer());
+  if (head[0] === 0x50 && head[1] === 0x4b) { await openProjectFile(new File([file], (file.name || 'soubor') + '.zip')); return; }
+  const txt = new TextDecoder().decode(head).trim();
+  if (txt.startsWith('{')) { await openProjectFile(new File([file], 'navrh.json')); return; }
+  if (/^solid|^\0/.test(txt) || (head.length >= 84 && file.size === 84 + 50 * new DataView(head.buffer).getUint32(80, true))) { await importFile(new File([file], (file.name || 'model').replace(/\.[^.]*$/, '') + '.stl')); return; }
+  if (txt.startsWith('<')) { await importFile(new File([file], (file.name || 'kresba').replace(/\.[^.]*$/, '') + '.svg')); return; }
+  toast('Tento soubor SkicaCAD neumí otevřít. Podporované: návrh (.json, .zip), STL, OBJ, DXF, SVG.');
 }
 $('#importinput').addEventListener('change', e => { const file = e.target.files && e.target.files[0]; if (file) importFile(file); e.target.value = ''; });
 async function importFile(file) {
@@ -8213,7 +8232,7 @@ function startImportMesh(info, editIndex, f) {
 }
 /* drag and drop onto the viewport */
 vp.addEventListener('dragover', e => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
-vp.addEventListener('drop', e => { e.preventDefault(); const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (file) importFile(file); });
+vp.addEventListener('drop', e => { e.preventDefault(); const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (file) openAnyFile(file); });
 
 /* ================= delete ================= */
 /* centre the selected bodies (together) on the origin in X and Y; their height stays */
@@ -8849,7 +8868,10 @@ $('#m-slicer').addEventListener('click', () => { closeMenu(); if (cmd) endCmd(fa
 $('#fileinput').addEventListener('change', e => {
   const file = e.target.files && e.target.files[0]; if (!file) return;
   e.target.value = '';
-  (async () => {
+  openAnyFile(file);
+});
+async function openProjectFile(file) {
+  {
     try {
       if (/\.zip$/i.test(file.name)) {
         const entries = await Importers.readZip(await file.arrayBuffer());
@@ -8859,8 +8881,8 @@ $('#fileinput').addEventListener('change', e => {
         openProject(JSON.parse(new TextDecoder().decode(proj.data)));
       } else openProject(JSON.parse(await file.text()));
     } catch (er) { toast(er && er.message && !/JSON/.test(er.message) ? er.message : 'Soubor se nepodařilo načíst. Očekávám návrh SkicaCAD ve formátu .json nebo .zip.'); }
-  })();
-});
+  }
+}
 $('#docname').addEventListener('input', e => { doc.name = e.target.value; saveDoc(); renderBrowser(); });
 /* a tap or click into a number field or a name field (design, body) selects its value, so typing replaces it at once (dialogs, sketch palette, dimension
    edits); a second tap places the caret as usual */
@@ -8965,6 +8987,21 @@ pushHist();
 loadStoredBlobs();
 refreshBusy(() => fitView(VIEW_ISO, true));
 showStart(true);
+/* files handed to the installed app: shared to it (Android: Sdílet → SkicaCAD; the service worker keeps them for a moment)
+   or opened with it (Windows, macOS, ChromeOS: Otevřít v programu → SkicaCAD) */
+(async () => {
+  const take = async (files) => { if (!files.length) return; hideStart(); for (const f of files) await openAnyFile(f); };
+  if (/[?&]share=1\b/.test(location.search)) {
+    history.replaceState(null, '', location.pathname);
+    try {
+      const c = await caches.open('skicacad-share'), keys = await c.keys(), files = [];
+      for (const k of keys) { const r = await c.match(k); files.push(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || 'soubor'), { type: r.headers.get('content-type') || '' })); await c.delete(k); }
+      if (!files.length) toast('Sdílený soubor se do aplikace nedostal – zkuste ho otevřít přes Soubor › Otevřít.');
+      await take(files);
+    } catch (e) { toast('Sdílený soubor se nepodařilo načíst.'); }
+  }
+  if ('launchQueue' in window) window.launchQueue.setConsumer(async (p) => { if (p.files && p.files.length) await take(await Promise.all(p.files.map(h => h.getFile()))); });
+})();
 /* ================= ORGANICKÉ: organic modelling commands (geometry in js/organic.js) ================= */
 const ORG_TYPES = ['articulate', 'blob', 'skin', 'sweep', 'loft', 'deform', 'lattice', 'softmove', 'subdiv', 'sculpt', 'remesh', 'hollow', 'flatbase', 'pegsplit'];
 const QSEG = [['low', 'Hrubá'], ['mid', 'Střední'], ['high', 'Jemná']];

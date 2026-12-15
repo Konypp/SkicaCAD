@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 2.86, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 2.87, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -29,7 +29,7 @@ Aplikace startuje prázdná a nabídne úvodní obrazovku:
 - **Nový návrh** založí prázdný návrh.
 - **Pokračovat** otevře naposledy upravovaný návrh.
 - **Předchozí návrhy** je seznam uložených návrhů s náhledem, datem a počtem kroků; klepnutím návrh otevřete, ikonou koše a druhým klepnutím ho smažete.
-- **Otevřít ze souboru…** otevře návrh ze souboru .json nebo .zip.
+- **Otevřít ze souboru…** otevře návrh ze souboru .json nebo .zip; vybraný model STL / OBJ nebo kresbu DXF / SVG rovnou importuje. Na Androidu výběr ukazuje všechny soubory (jinak by STL a další byly zašedlé), typ se pozná po výběru. Soubor ze správce souborů pošlete do nainstalované aplikace přes Sdílet → SkicaCAD (Android); na počítači se SkicaCAD nabízí v Otevřít v programu. Totéž udělá přetažení souboru do okna.
 - **Ukázkový model** načte vzorový držák.
 
 Návrhy se ukládají automaticky, ale jen v prohlížeči daného zařízení. Zálohu jednoho návrhu uděláte přes Soubor › Uložit návrh, celé knihovny přes Soubor › Zálohovat knihovnu (kapitola 9). Po přihlášení (tlačítko Přihlásit se Googlem v úvodní nabídce nebo Soubor › Přihlásit se Googlem, v nainstalované aplikaci a na webu, ne v náhledu na claude.ai) se knihovna návrhů s náhledy i nastavení synchronizují se všemi zařízeními, kde jste přihlášeni; když se stejný návrh změní na dvou zařízeních, novější zůstane pod svým názvem a starší se uloží jako kopie.
