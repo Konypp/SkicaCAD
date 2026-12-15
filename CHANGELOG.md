@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 2.86
+
+- **Textura na rovné ploše vyplní celou plochu**: s volbou Vyplnit k okraji teď vzor sahá až ke všem okrajům plochy – u kamínků zůstával u jednoho okraje holý pruh, u ostatních vzorů (hlavně natočených a na kulatých plochách) chyběly buňky podél okraje. Vzor se rozloží s přesahem za plochu a ořízne se jejím obrysem; useknuté buňky u okraje zůstávají, vynechají se jen vlasově tenké zbytky (užší než 0,3 mm). Volba Jen celé buňky funguje jako dřív.
+
 ## Beta 2.85
 
 - **Textura – nové vzory**: **Cikcak (šipky)**, **Pletení (košík)** a **Osmiúhelníky** (osmiúhelníky se čtverečky mezi rohy). Fungují na válci i na rovné ploše, s natočením i s volbou Jen celé buňky.

@@ -1554,7 +1554,11 @@ function texPlaneCellsFast(polys, f, preview) {
   const P0 = texPlaneFace(polys, { ...f, margin: 0 }), P = Number(f.margin) > 0 ? texPlaneFace(polys, f) : P0;
   const cut = f.op === 'cut', h = Math.max(0.1, Number(f.height) || 0.8), g = Math.max(0.2, Number(f.gap) || 0);
   const rr = cut ? 0 : Math.max(0, Math.min(1, (f.round === undefined || f.round === '' ? 0 : Number(f.round)) / 100)) * h, K = rr > 0.05 ? 3 : 0;
-  const cells = texCellsTurned(f, P.x0, P.x1, P.y0, P.y1);
+  /* Vyplnit k okraji: the pattern is laid out a cell beyond the face on every side and then cut to the face's outline,
+     so it reaches every edge (a random pattern like the pebbles has no edge of its own); Jen celé buňky keeps the cells
+     fitted to the face's extent */
+  const a0 = Math.max(1, Number(f.size) || 6), ex = f.whole === true ? 0 : a0 * (f.pattern === 'basket' || f.pattern === 'bricks' ? 2 : 1.2);
+  const cells = texCellsTurned(f, P.x0 - ex, P.x1 + ex, P.y0 - ex, P.y1 + ex);
   if (cells.length > 6000) throw new Error('Vzor by měl příliš mnoho buněk; zvětšete jejich velikost');
   const inside = q => KK.inPoly2D(q, P.outer) && !P.holes.some(hh => KK.inPoly2D(q, hh));
   const nr = (x, y) => Math.abs(x - y) < 1e-6;
@@ -1584,8 +1588,8 @@ function texPlaneCellsFast(polys, f, preview) {
     });
     if (G.length < 3) return null;
     const ar = Math.abs(KK.area2D(G)); let per = 0; for (let i = 0; i < G.length; i++) per += Math.hypot(G[(i + 1) % G.length][0] - G[i][0], G[(i + 1) % G.length][1] - G[i][1]);
-    const a0 = Math.max(1, Number(f.size) || 6); /* no slivers: a fifth of the cell at least, and a mean width of a quarter cell (up to 0.8 mm) */
-    return ar > 0.2 * Math.abs(KK.area2D(F)) && 2 * ar / per >= Math.min(0.25 * a0, 0.8) && G.every(inside) ? G : null;
+    /* a cut cell stays as long as it is printable: mean width 0.3 mm at least (only hairline slivers go) */
+    return 2 * ar / per >= Math.min(0.3, 0.1 * a0) && G.every(inside) ? G : null;
   };
   for (let Q of cells) {
     if (KK.area2D(Q) < 0) { const d = Q.dot; Q = Q.slice().reverse(); Q.dot = d; }
