@@ -3095,25 +3095,254 @@ function toolForHinge(f) {
 /* ---------- text as a solid: the letters of a text (all the sketch text settings) extruded on a plane or a planar face.
    f: { s, h, bold, sp, ws, sl, lh, arc, al, mir, a, depth, n (plane normal), p (anchor on the first line's baseline),
         onFace (on a body's face: embossed slightly into it / engraved from it), op } */
+/* ---------- 3D text (Text) ----------
+   f: { s, h, depth, font, bold, al, sp, ws, a, sl, lh, arc, mir, cf, kern, tv, op, into, p, n, ud, cyl }
+   tv 2 (texts made since Beta 2.84): cf centres on the capital-letter band (an arc on its centre), arcs are spaced at half
+   the letter height. ud: the reading direction on a flat face (follows the face's long edge). cyl: {c, ax, r, internal, sag}:
+   the text is wrapped round that cylinder (ax = the letters' up), anchored at p. */
+function textFrame(f) {
+  const n = KK.vnorm(f.n || [0, 0, 1]), p = (f.p || [0, 0, 0]).map(Number);
+  if (Array.isArray(f.ud)) {
+    const u0 = KK.vsub(f.ud, KK.vmul(n, KK.vdot(n, f.ud)));
+    if (KK.vlen(u0) > 1e-6) { const u = KK.vnorm(u0); return { o: p, u, v: KK.cross(n, u), n }; }
+  }
+  const B0 = basisFromPlane(n, KK.vdot(n, p));
+  return { o: p, u: B0.u, v: B0.v, n };
+}
+function textEnt(f) {
+  const e = { t: 'text', s: String(f.s), x: 0, y: 0, h: Number(f.h), a: Number(f.a) || 0, bold: f.bold !== false, font: f.font, sp: f.sp, ws: f.ws, sl: f.sl, lh: f.lh, arc: f.arc, al: f.al, mir: f.mir };
+  if (f.kern) e.kern = true;
+  if (Number(f.tv) >= 2 || f.cyl) { e.tv = 2; if (f.cf || f.cyl) e.cc = true; }
+  return e;
+}
+/* the text's loops in its own plane (mm, the anchor at 0,0), as laid out by the feature (old texts: centred on the outline) */
+function textLoops2D(f) {
+  const e = textEnt(f);
+  let G = skicaTextGlyphs(e);
+  if (f.cf && !e.cc) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const g of G) for (const l of g) for (const [x, y] of l) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x1 > x0) { const dx = -(x0 + x1) / 2, dy = -(y0 + y1) / 2; G = G.map(g => g.map(l => l.map(([x, y]) => [x + dx, y + dy]))); }
+  }
+  return G;
+}
+/* letters → profiles (an outline, CCW, with its holes, CW), each letter on its own; bb = the outline's box */
+function textRegions(G) {
+  const out = [];
+  for (const g of G) {
+    const L = g.map(pts => ({ pts, a: KK.area2D(pts) })).filter(l => Math.abs(l.a) > 1e-8);
+    for (const A of L) A.par = L.filter(B => B !== A && Math.abs(B.a) > Math.abs(A.a) && A.pts.every(q => KK.inPoly2D(q, B.pts))).sort((s, t) => Math.abs(s.a) - Math.abs(t.a));
+    for (const A of L) {
+      if (A.par.length % 2) continue;
+      const pts = A.a > 0 ? A.pts : A.pts.slice().reverse();
+      const holes = L.filter(C => C.par[0] === A).map(C => (C.a < 0 ? C.pts : C.pts.slice().reverse()));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      out.push({ pts, holes, bb: [x0, y0, x1, y1] });
+    }
+  }
+  return out;
+}
+/* do two profiles overlap (their outlines cross, or one lies in the other's material)? Letters that only sit side by side
+   are separate solids and need no boolean, which keeps long texts fast */
+function regionsOverlap(A, B) {
+  if (A.bb[2] < B.bb[0] || B.bb[2] < A.bb[0] || A.bb[3] < B.bb[1] || B.bb[3] < A.bb[1]) return false;
+  const P = A.pts, Q = B.pts, o = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    if (Math.max(a[0], b[0]) < B.bb[0] || Math.min(a[0], b[0]) > B.bb[2] || Math.max(a[1], b[1]) < B.bb[1] || Math.min(a[1], b[1]) > B.bb[3]) continue;
+    for (let j = 0; j < Q.length; j++) {
+      const c = Q[j], d = Q[(j + 1) % Q.length];
+      if (Math.max(c[0], d[0]) < Math.min(a[0], b[0]) || Math.min(c[0], d[0]) > Math.max(a[0], b[0]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1]) || Math.min(c[1], d[1]) > Math.max(a[1], b[1])) continue;
+      const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+      if (((d1 > 0) !== (d2 > 0) || d1 === 0 || d2 === 0) && ((d3 > 0) !== (d4 > 0) || d3 === 0 || d4 === 0)) return true;
+    }
+  }
+  const inside = (q, R) => KK.inPoly2D(q, R.pts) && !R.holes.some(h => KK.inPoly2D(q, h));
+  return inside(P[0], B) || inside(Q[0], A);
+}
+/* solids of the profiles → one tool: overlapping ones united, the rest just put together */
+function joinTextSolids(regs, solids) {
+  const par = regs.map((_, i) => i), find = i => (par[i] === i ? i : (par[i] = find(par[i])));
+  for (let i = 0; i < regs.length; i++) for (let j = i + 1; j < regs.length; j++) if (find(i) !== find(j) && regionsOverlap(regs[i], regs[j])) par[find(j)] = find(i);
+  const groups = new Map(); regs.forEach((_, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); });
+  const tool = [];
+  for (const ids of groups.values()) {
+    let t = solids[ids[0]];
+    for (let k = 1; k < ids.length; k++) t = KK.boolean(t, solids[ids[k]], 'union');
+    for (const q of t) tool.push(q);
+  }
+  return tool;
+}
+/* a profile wrapped round a cylinder: map(s, y, z) puts the point s along the circumference, y along the axis, z out of the
+   face. The profile is cut by vertical lines (at every corner, and every w along s so the faces follow the curve) into
+   trapezoids; every outline edge is split where those lines cross it, so the top, bottom and side faces meet without gaps.
+   All faces are triangles (planar whatever the bend). Holes need no special care: the trapezoids are filled even-odd. */
+function wrapProfile(reg, w, z0, z1, map, g0 = 0) {
+  const loops = [reg.pts, ...reg.holes], eps = 1e-7, out = [];
+  const segs = [];
+  for (const L of loops) for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; if (a[0] !== b[0] || a[1] !== b[1]) segs.push([a, b]); }
+  /* the cutting lines: every corner, and the strip lines k·w */
+  let s0 = Infinity, s1 = -Infinity; for (const [a] of segs) { s0 = Math.min(s0, a[0]); s1 = Math.max(s1, a[0]); }
+  /* corners closer than 0.01 mm (along s) to a strip line or to each other share one line: no sliver faces */
+  const tol = 0.01, ev = [];
+  for (let k = Math.floor((s0 - g0) / w); g0 + k * w < s1 + w; k++) ev.push(g0 + k * w);
+  for (const x of segs.map(([a]) => a[0]).sort((p, q) => p - q)) {
+    let lo = 0, hi = ev.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ev[m] < x) lo = m + 1; else hi = m; }
+    if ((lo < ev.length && ev[lo] - x < tol) || (lo > 0 && x - ev[lo - 1] < tol)) continue;
+    ev.splice(lo, 0, x);
+  }
+  const snap = x => { let lo = 0, hi = ev.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (ev[m] < x) lo = m + 1; else hi = m; } return lo > 0 && x - ev[lo - 1] < ev[lo] - x ? ev[lo - 1] : ev[lo]; };
+  const S = segs.map(([a, b]) => { const p = [snap(a[0]), a[1]], q = [snap(b[0]), b[1]]; return p[0] <= q[0] ? { p, q, fwd: true } : { p: q, q: p, fwd: false }; });
+  const yAt = (g, x) => (x === g.p[0] ? g.p[1] : x === g.q[0] ? g.q[1] : g.p[1] + (g.q[1] - g.p[1]) * (x - g.p[0]) / (g.q[0] - g.p[0]));
+  /* the points on every cutting line */
+  const onLine = ev.map(() => []);
+  const ei = x => { let lo = 0, hi = ev.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (ev[m] < x) lo = m + 1; else hi = m; } return lo; };
+  for (const g of S) for (let i = ei(g.p[0]); i < ev.length && ev[i] <= g.q[0]; i++) onLine[i].push(yAt(g, ev[i]));
+  for (const L of onLine) { L.sort((p, q) => p - q); for (let i = L.length - 1; i > 0; i--) if (L[i] - L[i - 1] < 1e-9) L.splice(i, 1); }
+  const tri = (P, Q, R) => { const a = KK.qk(P), b = KK.qk(Q), c = KK.qk(R); if (a === b || b === c || a === c) return; const t = KK.mkPoly([P, Q, R]); if (t) out.push(t); };
+  const face = (poly) => { /* a convex 2D polygon (CCW) → top (z1) and bottom (z0) triangles round its centre */
+    const T = poly.map(q => map(q[0], q[1], z1)), B = poly.map(q => map(q[0], q[1], z0));
+    if (poly.length <= 4) { for (let i = 1; i + 1 < poly.length; i++) { tri(T[0], T[i], T[i + 1]); tri(B[0], B[i + 1], B[i]); } return; }
+    let cx = 0, cy = 0; for (const q of poly) { cx += q[0] / poly.length; cy += q[1] / poly.length; }
+    const cT = map(cx, cy, z1), cB = map(cx, cy, z0);
+    for (let i = 0; i < poly.length; i++) { const j = (i + 1) % poly.length; tri(cT, T[i], T[j]); tri(cB, B[j], B[i]); }
+  };
+  for (let i = 0; i + 1 < ev.length; i++) {
+    const xa = ev[i], xb = ev[i + 1], xm = (xa + xb) / 2;
+    const cr = S.filter(g => g.p[0] <= xa && g.q[0] >= xb && g.q[0] > g.p[0]).map(g => ({ ya: yAt(g, xa), yb: yAt(g, xb), ym: yAt(g, xm) })).sort((p, q) => p.ym - q.ym);
+    for (let k = 0; k + 1 < cr.length; k += 2) {
+      const lo = cr[k], hi = cr[k + 1];
+      if (hi.ym - lo.ym < 1e-12) continue;
+      const poly = [[xa, lo.ya], [xb, lo.yb]];
+      for (const y of onLine[i + 1]) if (y > lo.yb && y < hi.yb) poly.push([xb, y]);
+      poly.push([xb, hi.yb], [xa, hi.ya]);
+      for (const y of onLine[i].slice().reverse()) if (y < hi.ya && y > lo.ya) poly.push([xa, y]);
+      const clean = poly.filter((q, j) => { const r = poly[(j + 1) % poly.length]; return q[0] !== r[0] || q[1] !== r[1]; });
+      if (clean.length >= 3) face(clean);
+    }
+  }
+  /* side faces: every outline edge split at the cutting lines it crosses (in the loop's own direction) */
+  for (const g of S) {
+    const pts = [g.p]; for (let i = ei(g.p[0]); i < ev.length && ev[i] < g.q[0]; i++) if (ev[i] > g.p[0]) pts.push([ev[i], yAt(g, ev[i])]);
+    pts.push(g.q); if (!g.fwd) pts.reverse();
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1], a0 = map(a[0], a[1], z0), b0 = map(b[0], b[1], z0), b1 = map(b[0], b[1], z1), a1 = map(a[0], a[1], z1);
+      tri(a0, b0, b1); tri(a0, b1, a1);
+    }
+  }
+  return out;
+}
+/* the cylinder frame of a wrapped text: the anchor's angle and height, the mapping and the strip width */
+function textCylFrame(f) {
+  const C = f.cyl, R = Number(C.r), ax = KK.vnorm(C.ax), c = C.c, p = (f.p || [0, 0, 0]).map(Number);
+  const t0 = KK.vdot(KK.vsub(p, c), ax), rad = KK.vsub(KK.vsub(p, c), KK.vmul(ax, t0));
+  const d0 = KK.vlen(rad) > 1e-9 ? KK.vnorm(rad) : KK.vnorm(Math.abs(ax[2]) < 0.9 ? KK.cross([0, 0, 1], ax) : KK.cross([1, 0, 0], ax));
+  const e1 = KK.cross(ax, d0), sg = C.internal ? -1 : 1;
+  /* strips of at most 4°; when the body's facets are known (nf facets, one edge towards e0) the strip lines run through
+     the middles of the facets, never along the body's own edges (a text edge crossing a body edge exactly would make the
+     boolean fragile), and the text's top faces lie parallel to the facets */
+  let dth = 4 * Math.PI / 180, g0 = 0.5 * R * dth;
+  const nf = Math.round(Number(C.nf)) || 0;
+  if (nf >= 6 && Array.isArray(C.e0)) {
+    const dphi = 2 * Math.PI / nf, m = Math.max(1, Math.ceil(dphi / dth)); dth = dphi / m;
+    const fe = Math.atan2(KK.vdot(C.e0, e1), KK.vdot(C.e0, d0)) + dphi / (2 * m), w = R * dth;
+    g0 = ((sg * R * fe) % w + w) % w;
+  }
+  const map = (s, y, z) => {
+    const th = sg * s / R, r = R + sg * z, ct = Math.cos(th), st = Math.sin(th);
+    return [0, 1, 2].map(i => c[i] + ax[i] * (t0 + y) + r * (ct * d0[i] + st * e1[i]));
+  };
+  return { R, ax, c, t0, d0, e1, sg, dth, w: R * dth, g0, map, len: Number(C.len) || 0 };
+}
+/* close the hairline cracks a boolean can leave where many small faces cross the body's own edges (a text on a faceted
+   cylinder): every chain of unmatched edges that closes into a loop thinner than 0.01 mm gets a fill */
+function sealCracks(P0) {
+  /* first drop spikes (a corner that goes out and straight back: …X, Y, X…) */
+  const P = [];
+  for (const p of P0) {
+    let v = p.v.filter((q, i) => KK.qk(q) !== KK.qk(p.v[(i + 1) % p.v.length])), ch = v.length !== p.v.length, again = true;
+    while (again && v.length >= 3) {
+      again = false;
+      for (let i = 0; i < v.length; i++) {
+        const a = v[(i + v.length - 1) % v.length], c = v[(i + 1) % v.length];
+        if (KK.qk(a) === KK.qk(c)) { v = v.filter((_, k) => k !== i && k !== (i + 1) % v.length); again = ch = true; break; }
+      }
+    }
+    if (!ch) P.push(p); else if (v.length >= 3) P.push({ v, n: p.n, w: p.w });
+  }
+  const dir = new Map(), pt = new Map();
+  for (const p of P) for (let i = 0; i < p.v.length; i++) {
+    const a = KK.qk(p.v[i]), b = KK.qk(p.v[(i + 1) % p.v.length]); if (a === b) continue;
+    pt.set(a, p.v[i]); const k = a + '>' + b; dir.set(k, (dir.get(k) || 0) + 1);
+  }
+  const next = new Map(); let open = 0;
+  for (const [k, n] of dir) {
+    const i = k.indexOf('>'), a = k.slice(0, i), b = k.slice(i + 1), m = n - (dir.get(b + '>' + a) || 0);
+    for (let j = 0; j < m; j++) { if (!next.has(a)) next.set(a, []); next.get(a).push(b); open++; }
+  }
+  if (!open) return P;
+  const add = [], ins = [];
+  for (const [s0] of next) {
+    while (next.get(s0).length) {
+      const L = [s0]; let cur = next.get(s0).pop(), g = 0;
+      while (cur !== s0 && g++ < 2000) { const nx = next.get(cur); if (!nx || !nx.length) break; L.push(cur); cur = nx.pop(); }
+      if (cur !== s0 || L.length < 3) continue;
+      const V = L.map(k => pt.get(k)).reverse();
+      let per = 0; const nv = [0, 0, 0];
+      for (let i = 0; i < V.length; i++) {
+        const a = V[i], b = V[(i + 1) % V.length]; per += KK.vlen(KK.vsub(b, a));
+        nv[0] += (a[1] - b[1]) * (a[2] + b[2]); nv[1] += (a[2] - b[2]) * (a[0] + b[0]); nv[2] += (a[0] - b[0]) * (a[1] + b[1]);
+      }
+      if (KK.vlen(nv) / per > 0.01) continue; /* (2 × area) / perimeter: the loop's mean width */
+      if (KK.vlen(nv) / per > 1e-6) { for (let i = 1; i + 1 < V.length; i++) { const t = KK.mkPoly([V[0], V[i], V[i + 1]]); if (t) add.push(t); } continue; }
+      /* a loop with no area: points along one straight edge (a T-junction): they go into the polygon owning that edge */
+      let j = 0, best = -1;
+      for (let i = 0; i < L.length; i++) { const d = KK.vlen(KK.vsub(pt.get(L[(i + 1) % L.length]), pt.get(L[i]))); if (d > best) { best = d; j = i; } }
+      const between = []; for (let k = 2; k < L.length; k++) between.push(L[(j + k) % L.length]);
+      ins.push({ a: L[j], b: L[(j + 1) % L.length], mid: between.reverse().map(k => pt.get(k)) });
+    }
+  }
+  if (!add.length && !ins.length) return P;
+  let out = P;
+  if (ins.length) {
+    const want = new Map(ins.map(t => [t.a + '>' + t.b, t.mid]));
+    out = P.map(p => {
+      let hit = false; const v = [];
+      for (let i = 0; i < p.v.length; i++) {
+        v.push(p.v[i]); const m = want.get(KK.qk(p.v[i]) + '>' + KK.qk(p.v[(i + 1) % p.v.length]));
+        if (m) { v.push(...m); hit = true; }
+      }
+      return hit ? { v, n: p.n, w: p.w } : p;
+    });
+  }
+  return add.length ? out.concat(add) : out;
+}
 function toolForText(f) {
   if (!String(f.s || '').trim()) throw new Error('Napište text');
   if (!(Number(f.h) > 0)) throw new Error('Výška písmen musí být kladná');
   const depth = Number(f.depth); if (!(depth > 0)) throw new Error((f.op === 'cut' ? 'Hloubka' : 'Výška') + ' textu musí být kladná');
-  const n = KK.vnorm(f.n || [0, 0, 1]), p = f.p || [0, 0, 0], B0 = basisFromPlane(n, KK.vdot(n, p)), B = { o: p, u: B0.u, v: B0.v, n };
-  const e = { t: 'text', s: String(f.s), x: 0, y: 0, h: Number(f.h), a: Number(f.a) || 0, bold: f.bold !== false, font: f.font, sp: f.sp, ws: f.ws, sl: f.sl, lh: f.lh, arc: f.arc, al: f.al, mir: f.mir };
-  const cut = f.op === 'cut', z0 = cut ? -depth : (f.onFace && f.op === 'join' ? -0.02 : 0), z1 = cut ? 0.05 : depth;
-  /* cf: the anchor is the middle of the text (of its letters' outline), e.g. the centre of the face it was put on */
-  if (f.cf) {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const l of skicaTextLoops(e)) for (const [x, y] of l) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    if (x1 > x0) { e.x = -(x0 + x1) / 2; e.y = -(y0 + y1) / 2; }
+  /* into: a new body reaching from the face into the material (to cut away with Kombinovat › Odečíst) */
+  const cut = f.op === 'cut' || (f.into && (f.onFace || f.cyl)), regs = textRegions(textLoops2D(f));
+  if (!regs.length) throw new Error('Text nemá žádná písmena');
+  let solids;
+  if (f.cyl) {
+    const Y = textCylFrame(f), R = Y.R;
+    if (!(R > 0)) throw new Error('Válec nemá poloměr');
+    let s0 = Infinity, s1 = -Infinity; for (const r of regs) { s0 = Math.min(s0, r.bb[0]); s1 = Math.max(s1, r.bb[2]); }
+    if (s1 - s0 > 2 * Math.PI * R * 0.97) throw new Error('Text je delší než obvod válce, zmenšete písmo');
+    if (cut && !f.cyl.internal && depth >= R * 0.9) throw new Error('Hloubka vyrytí je skoro jako poloměr válce');
+    /* how far the faceted body surface lies inside the true circle, and the bend of one strip */
+    const sag = Math.max(0, Number(f.cyl.sag) || R * (1 - Math.cos(Math.PI / 32))), bend = R * (1 / Math.cos(Y.dth / 2) - 1);
+    const out = f.cyl.internal ? bend : sag, inn = f.cyl.internal ? sag : bend; /* surface tolerance outwards / inwards */
+    const z0 = cut ? -depth : -(out + 0.05), z1 = cut ? inn + 0.05 : depth; /* a raised text reaches just under the facets */
+    solids = regs.map(r => wrapProfile(r, Y.w, z0, z1, Y.map, Y.g0));
+  } else {
+    const B = textFrame(f), z0 = cut ? -depth : (f.onFace && f.op === 'join' ? -0.02 : 0), z1 = cut ? 0.05 : depth;
+    solids = regs.map(r => KK.extrudeProfiles([{ t: 'poly', pts: r.pts }, ...r.holes.map(q => ({ t: 'poly', pts: q }))], B, z0, z1));
   }
-  let tool = null;
-  for (const r of regions({ ents: [e] })) {
-    const so = KK.extrudeProfiles([{ t: 'poly', pts: r.pts }, ...r.holes.map(q => ({ t: 'poly', pts: q.pts }))], B, z0, z1);
-    tool = tool ? KK.boolean(tool, so, 'union') : so;
-  }
-  if (!tool || !tool.length) throw new Error('Text nemá žádná písmena');
+  const tool = joinTextSolids(regs, solids);
+  if (!tool.length) throw new Error('Text nemá žádná písmena');
   return tool;
 }
 /* the matrix a Přesunout / Otočit / Měřítko step applies to the given polygons (null for a copying move or another step);
@@ -4428,6 +4657,7 @@ function step(state, f) {
       if (!tools.length) throw new Error('Vyberte nástrojová tělesa');
       let acc = t.polys;
       for (const tl of tools) acc = KK.boolean(acc, tl.polys, f.op === 'cut' ? 'subtract' : f.op === 'intersect' ? 'intersect' : 'union');
+      acc = sealCracks(sealCracks(sealCracks(acc)));
       /* Jako nové těleso: the result is added as a body of its own and the target and the tools all stay as they were */
       /* Rozdělit na samostatné díly: each separate piece of the result (e.g. the two segments left by a joint cutter) becomes a
          body of its own; the first (largest) keeps the target's place unless the result is a new body */
@@ -4473,8 +4703,12 @@ function step(state, f) {
     }
     case 'hole':
       out = applyTool(bodies, { ...f, op: 'cut' }, toolForHole(f, bodies), newBody); break;
-    case 'text3d':
-      out = applyTool(bodies, f, toolForText(f), polys => ({ id: f.id, name: 'Text ' + (++n), polys, from: f.id })); break;
+    case 'text3d': {
+      const before = new Map(bodies.map(b => [b.id, b.polys]));
+      out = applyTool(bodies, f, toolForText(f), polys => ({ id: f.id, name: 'Text ' + (++n), polys, from: f.id }));
+      if (f.op === 'join' || f.op === 'cut') out = out.map(b => (before.has(b.id) && before.get(b.id) !== b.polys ? { ...b, polys: sealCracks(sealCracks(sealCracks(b.polys))) } : b));
+      break;
+    }
     case 'shell': {
       const b = bodies.find(x => x.id === f.body);
       if (!b) throw new Error('Těleso neexistuje');
@@ -4714,7 +4948,7 @@ function makeRebuilder() {
   };
 }
 
-return { flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
+return { textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
 })();
 
 

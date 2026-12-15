@@ -1519,7 +1519,7 @@ const fontSvgCache = new Map();
 function fontSampleSVG(key, bold) {
   const ck = key + (bold ? 'B' : ''); if (fontSvgCache.has(ck)) return fontSvgCache.get(ck);
   const row = SKICA_FONT_LIST.find(r => r[0] === key) || SKICA_FONT_LIST[0];
-  const loops = skicaTextLoops({ t: 'text', s: row[1], x: 0, y: 0, h: 10, font: row[0], bold: !!bold });
+  const loops = skicaTextLoops({ t: 'text', s: row[1], x: 0, y: 0, h: 10, font: row[0], bold: !!bold, kern: true });
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const l of loops) for (const [x, y] of l) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   /* the same frame for every font (capital height 10 at the same place, room for descenders), so the names line up */
@@ -2150,7 +2150,7 @@ function regionMesh(P, r, color, opacity, lift) {
   return m;
 }
 function draftEntity() {
-  if (sk && sk.tool === 'sktext' && sk.cursor && sk.txt) return { t: 'text', s: sk.txt.s, x: sk.cursor[0], y: sk.cursor[1], h: sk.txt.h, bold: sk.txt.bold, a: 0 };
+  if (sk && sk.tool === 'sktext' && sk.cursor && sk.txt) return { t: 'text', s: sk.txt.s, x: sk.cursor[0], y: sk.cursor[1], h: sk.txt.h, bold: sk.txt.bold, a: 0, kern: true };
   if (!sk || !sk.draft || !sk.cursor) return null;
   const c = sk.cursor, d = sk.draft;
   /* line and curve drafts keep a point list (pts) instead of a first point (p) */
@@ -2462,7 +2462,7 @@ function sketchClick0(ev) {
   if (CONS_TOOLS[sk.tool]) { consClick(ev); return; }
   if (sk.tool === 'skoffset') { offsetClick(ev); return; }
   if (sk.tool === 'skmirror') { mirrorClick(ev); return; }
-  if (sk.tool === 'sktext') { const p = sketchPoint(ev); if (!p) return; sk.f.ents.push({ t: 'text', s: sk.txt.s, x: p[0], y: p[1], h: sk.txt.h, bold: sk.txt.bold, a: 0 }); sk.selEnt = sk.f.ents.length - 1; renderPalette(); redrawSketch(); return; }
+  if (sk.tool === 'sktext') { const p = sketchPoint(ev); if (!p) return; sk.f.ents.push({ t: 'text', s: sk.txt.s, x: p[0], y: p[1], h: sk.txt.h, bold: sk.txt.bold, a: 0, kern: true }); sk.selEnt = sk.f.ents.length - 1; renderPalette(); redrawSketch(); return; }
   if (sk.tool === 'skfillet') {
     pickSketchEntity(ev);
     const e = sk.f.ents[sk.selEnt];
@@ -2952,6 +2952,7 @@ function renderPalette() {
         + fld('lh', 'Řádkování', '×', Number(e.lh) > 0 ? e.lh : 1.5, 'Vzdálenost řádků jako násobek výšky písmen')
         + fld('arc', 'Oblouk (poloměr)', 'mm', e.arc || 0, '0 = rovně; kladný ohne text přes horní stranu kružnice, záporný přes spodní')
         + `<label class="chk"><input type="checkbox" id="ent-${i}-bold" data-ent="${i}" data-k="bold"${e.bold !== false ? ' checked' : ''}><span>Tučné písmo</span></label>`
+        + `<label class="chk"><input type="checkbox" id="ent-${i}-kern" data-ent="${i}" data-k="kern"${e.kern ? ' checked' : ''}><span>Vyrovnat mezery mezi písmeny (AV, To, L.)</span></label>`
         + `<label class="chk"><input type="checkbox" id="ent-${i}-mir" data-ent="${i}" data-k="mir"${e.mir ? ' checked' : ''}><span>Zrcadlově (čitelné z druhé strany)</span></label>`
         + `<div class="note">X, Y je bod ukotvení na účaří prvního řádku. Nový řádek: Enter v poli textu.</div>`;
     }
@@ -3003,7 +3004,7 @@ function onPaletteChange(inp) {
   if (e && k === 'cons') { if (inp.checked) e.cons = true; else delete e.cons; renderPalette(); redrawSketch(); return; }
   if (e && e.t === 'text' && k === 's') { const t = inp.value.replace(/\r/g, '').replace(/^\n+|\s+$/g, ''); if (t.trim()) e.s = t.slice(0, 400); renderPalette(); redrawSketch(); return; }
   if (e && e.t === 'text' && k === 'font') { if (inp.value === 'sans') delete e.font; else e.font = inp.value; renderPalette(); redrawSketch(); return; }
-  if (e && e.t === 'text' && k === 'mir') { if (inp.checked) e.mir = true; else delete e.mir; renderPalette(); redrawSketch(); return; }
+  if (e && e.t === 'text' && (k === 'mir' || k === 'kern')) { if (inp.checked) e[k] = true; else delete e[k]; renderPalette(); redrawSketch(); return; }
   if (e && e.t === 'text' && ['sp', 'ws', 'sl', 'lh', 'arc'].includes(k)) {
     const v = parseNum(inp.value);
     if (isFinite(v)) {
@@ -3482,18 +3483,21 @@ function startPrimitive(type, editIndex, f) {
 const TEXT_PLANES = { xy: [0, 0, 1], xz: [0, -1, 0], yz: [1, 0, 0] };
 function startText(editIndex, f) {
   const pivot = new THREE.Object3D(); scene.add(pivot);
-  const r4 = x => Math.round(x * 1e4) / 1e4;
-  const D0 = { s: 'SkicaCAD', font: 'sans', cf: false, h: 8, depth: 2, bold: true, sp: 0, ws: 100, a: 0, sl: 0, lh: 1.5, arc: 0, al: 'l', mir: false, place: 'xy', n: [0, 0, 1], p: [0, 0, 0], op: 'new', onFace: false };
-  const v0 = f ? { ...D0, ...f, place: f.place || 'xy', ws: f.ws || 100, lh: f.lh || 1.5, al: f.al || 'l' } : { ...D0 };
+  const r4 = x => Math.round(x * 1e4) / 1e4, r6 = x => Math.round(x * 1e6) / 1e6;
+  /* new texts: kerning on and the Beta 2.84 layout (tv 2); texts made before keep how they were laid out */
+  const D0 = { s: 'SkicaCAD', font: 'sans', cf: false, h: 8, depth: 2, bold: true, sp: 0, ws: 100, a: 0, sl: 0, lh: 1.5, arc: 0, al: 'l', mir: false, place: 'xy', n: [0, 0, 1], p: [0, 0, 0], op: 'new', onFace: false, kern: true, tv: 2, into: false, ud: null, cyl: null };
+  const v0 = f ? { ...D0, kern: false, tv: 0, ...f, place: f.place || 'xy', ws: f.ws || 100, lh: f.lh || 1.5, al: f.al || 'l', into: !!f.into, ud: f.ud || null, cyl: f.cyl || null } : { ...D0 };
   const c = {
-    editIndex, v: v0, tool: null, gizmoDrag: false, timer: null, later: [], M: null, finalPose: false,
+    editIndex, v: v0, tool: null, gizmoDrag: false, timer: null, later: [], M: null, finalPose: false, face: null, autoA: false,
     init() {
       openDialog({
         title: 'Text', icon: 'text3d',
         fields: [{ k: 'area', id: 's', label: 'Text (nový řádek Enterem)', value: this.v.s },
           { k: 'font', id: 'font', label: 'Písmo', value: this.v.font || 'sans' },
-          { k: 'opt', id: 'place', label: 'Umístění', options: [['xy', 'Vodorovně (rovina XY)'], ['xz', 'Svisle zepředu (rovina XZ)'], ['yz', 'Svisle zboku (rovina YZ)'], ['face', 'Na plochu tělesa']], value: this.v.place },
+          { k: 'opt', id: 'place', label: 'Umístění', options: [['xy', 'Vodorovně (rovina XY)'], ['xz', 'Svisle zepředu (rovina XZ)'], ['yz', 'Svisle zboku (rovina YZ)'], ['face', 'Na plochu tělesa (rovnou i válec)']], value: this.v.place },
+          { k: 'seg', id: 'into', label: 'Provedení', options: [['raise', 'Vystouplý'], ['into', 'Do hloubky']], value: this.v.into ? 'into' : 'raise' },
           { k: 'num', id: 'h', label: 'Výška písmen', value: this.v.h },
+          { k: 'btns', id: 'fit', label: '', options: [['fit', 'Přizpůsobit velikost ploše']] },
           { k: 'num', id: 'depth', label: 'Výška textu (vysunutí)', value: this.v.depth },
           { k: 'seg', id: 'al', label: 'Zarovnání', options: [['l', 'Vlevo'], ['c', 'Na střed'], ['r', 'Vpravo']], value: this.v.al },
           { k: 'num', id: 'sp', label: 'Rozestup písmen', value: this.v.sp },
@@ -3503,17 +3507,19 @@ function startText(editIndex, f) {
           { k: 'num', id: 'lh', label: 'Řádkování', unit: '×', value: this.v.lh },
           { k: 'num', id: 'arc', label: 'Oblouk (poloměr, 0 = rovně)', value: this.v.arc },
           { k: 'chk', id: 'bold', label: 'Tučné písmo', value: this.v.bold },
+          { k: 'chk', id: 'kern', label: 'Vyrovnat mezery mezi písmeny (AV, To, L.)', value: !!this.v.kern },
           { k: 'chk', id: 'mir', label: 'Zrcadlově (čitelné z druhé strany)', value: this.v.mir },
           { k: 'chk', id: 'cf', label: 'Střed textu v bodě ukotvení (na ploše: ve středu plochy)', value: !!this.v.cf },
           { k: 'xyz', id: 'p', label: 'Poloha (bod ukotvení)', value: this.v.p },
-          { k: 'note', id: 'n' }],
+          { k: 'note', id: 'n' }, { k: 'note', id: 'n2' }],
         onChange: (id, live) => {
           const v = this.v;
           if (id === 's') { const t = dlg.get('s').replace(/\r/g, ''); if (t.trim()) v.s = t.slice(0, 400); }
-          else if (id === 'place') { v.place = dlg.get('place'); if (v.place !== 'face') { v.n = TEXT_PLANES[v.place]; v.onFace = false; } this.layout(); }
+          else if (id === 'place') { v.place = dlg.get('place'); if (v.place !== 'face') { v.n = TEXT_PLANES[v.place]; v.onFace = false; v.cyl = null; v.ud = null; this.face = null; } this.layout(); }
           else if (id === 'al') v.al = dlg.get('al');
+          else if (id === 'into') { v.into = dlg.get('into') === 'into'; this.layout(); }
           else if (id === 'font') v.font = dlg.get('font');
-          else if (id === 'bold' || id === 'mir' || id === 'cf') v[id] = !!dlg.get(id);
+          else if (id === 'bold' || id === 'mir' || id === 'cf' || id === 'kern') { v[id] = !!dlg.get(id); if (id === 'cf' && v.cf && v.onFace) v.tv = 2; }
           else if (id === 'p') { const q = dlg.get('p'); if (q.every(isFinite)) v.p = q; }
           else {
             const x = dlg.get(id); if (!isFinite(x)) return;
@@ -3522,11 +3528,12 @@ function startText(editIndex, f) {
             else if (id === 'sl') v.sl = Math.max(-45, Math.min(45, x));
             else if (id === 'lh') { if (x > 0) v.lh = Math.max(0.5, Math.min(10, x)); }
             else if (id === 'arc') v.arc = Math.abs(x) < 1e-6 ? 0 : Math.sign(x) * Math.max(Math.abs(x), v.h);
-            else v[id] = x;
+            else { v[id] = x; if (id === 'a') this.autoA = false; }
           }
           if (live && id === 's') { this.schedule(); return; }
           this.schedule();
-        }
+        },
+        onBtn: id => { if (id === 'fit') this.fit(); }
       });
       transform.setMode('translate'); transform.setSpace('world');
       transform.addEventListener('objectChange', this.onGizmo);
@@ -3548,54 +3555,158 @@ function startText(editIndex, f) {
     },
     worldP() { const q = v3(this.v.p); return this.M ? q.applyMatrix4(this.M) : q; },
     layout() {
-      const l = $('#dialog [data-row="depth"] label'); if (l) l.textContent = this.v.op === 'cut' ? 'Hloubka vyrytí' : 'Výška textu (vysunutí)';
-      setPrompt(this.v.place === 'face' && !this.v.onFace ? 'Klepněte na rovnou plochu tělesa, kam má text přijít' : 'Klepnutím na rovnou plochu tělesa text na ni položíte, manipulátorem ho posunete; ostatní nastavení jsou v dialogu');
+      const v = this.v, on = v.onFace || !!v.cyl;
+      const l = $('#dialog [data-row="depth"] label'); if (l) l.textContent = v.op === 'cut' || (on && v.into) ? 'Hloubka vyrytí' : 'Výška textu (vysunutí)';
+      dlg.show('into', on && (v.op || 'new') === 'new'); dlg.show('fit', on && !!this.face);
+      setPrompt(v.place === 'face' && !on ? 'Klepněte na rovnou nebo válcovou plochu tělesa, kam má text přijít' : 'Klepnutím na rovnou nebo válcovou plochu tělesa text na ni položíte, manipulátorem ho posunete; ostatní nastavení jsou v dialogu');
     },
     feature() {
       const v = this.v, out = { id: f ? f.id : 'tmp', type: 'text3d', s: v.s, h: v.h, depth: v.depth, bold: !!v.bold, al: v.al, place: v.place, n: v.n.slice(), p: v.p.slice(), op: v.op, onFace: !!v.onFace };
       if (v.font && v.font !== 'sans') out.font = v.font;
       if (v.cf) out.cf = true;
       if (v.sp) out.sp = v.sp; if (v.ws !== 100) out.ws = v.ws; if (v.a) out.a = v.a; if (v.sl) out.sl = v.sl; if (v.lh !== 1.5) out.lh = v.lh; if (v.arc) out.arc = v.arc; if (v.mir) out.mir = true;
+      if (v.kern) out.kern = true; if (v.tv) out.tv = v.tv;
+      if (v.into && (v.onFace || v.cyl)) out.into = true;
+      if (v.cyl) out.cyl = { ...v.cyl }; else if (v.ud) out.ud = v.ud.slice();
       return out;
     },
     schedule() { if (cmd !== this) return; clearTimeout(this.timer); dlg.set('n', 'Počítám…'); this.timer = setTimeout(() => this.update(), 120); },
     update() {
       if (cmd !== this) return; /* a late change (the text field losing focus as the dialog closes) */
-      clearGroup(G.preview); this.tool = null;
+      clearGroup(G.preview); this.tool = null; dlg.set('n2', '');
       try {
-        if (this.v.place === 'face' && !this.v.onFace) throw new Error('Klepněte na rovnou plochu tělesa');
-        this.tool = Engine.toolForText(this.feature());
+        if (this.v.place === 'face' && !this.v.onFace && !this.v.cyl) throw new Error('Klepněte na rovnou nebo válcovou plochu tělesa');
+        const ft = this.feature();
+        this.tool = Engine.toolForText(ft);
         let shown = this.tool;
         if (this.later.length) { const pl = this.placed(this.tool); shown = pl.polys; this.M = pl.M; } else this.M = null;
         if (!this.gizmoDrag) pivot.position.copy(this.worldP());
-        G.preview.add(previewMesh(shown, this.v.op));
+        G.preview.add(previewMesh(shown, this.v.op === 'cut' || (this.v.into && (this.v.onFace || this.v.cyl)) ? 'cut' : this.v.op));
         const bb = K.bbox(shown);
         dlg.set('n', `Text ${fmtc(bb.max[0] - bb.min[0], 1)} × ${fmtc(bb.max[1] - bb.min[1], 1)} × ${fmtc(bb.max[2] - bb.min[2], 1)} mm`);
+        const o = this.overhang(ft); if (o) dlg.set('n2', '!' + o);
         dlg.okEnabled(true);
       } catch (e) { dlg.set('n', '!' + e.message); dlg.okEnabled(false); }
       requestRender();
+    },
+    /* the part of the text that does not fit on the face it was put on (a note), or '' */
+    overhang(ft) {
+      const F = this.face; if (!F || this.M) return '';
+      const L = Engine.textLoops2D(ft); let y0 = Infinity, y1 = -Infinity, out = 0, all = 0;
+      if (F.kind === 'cyl') {
+        if (!ft.cyl) return '';
+        const Y = Engine.textCylFrame(ft), a = Math.PI / 180 * (Number(ft.a) || 0);
+        for (const g of L) for (const l of g) for (const q of l) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+        return Y.t0 + y0 < -1e-3 || Y.t0 + y1 > Y.len + 1e-3 ? 'Text přesahuje okraj válcové plochy' + (a ? '' : ' – zmenšete písmo nebo ho posuňte') : '';
+      }
+      const B = Engine.textFrame(ft), inside = q => F.polys2.some(P => { for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) < -1e-6) return false; } return true; });
+      const o3 = B.o, to2 = (x, y) => { const w = [0, 1, 2].map(i => o3[i] + B.u[i] * x + B.v[i] * y); return [K.vdot(w, F.u), K.vdot(w, F.v)]; };
+      for (const g of L) for (const l of g) for (let i = 0; i < l.length; i += 2) { all++; if (!inside(to2(l[i][0], l[i][1]))) out++; }
+      return out ? 'Část textu přečnívá přes okraj plochy' : '';
+    },
+    /* Přizpůsobit velikost ploše: the largest letter height (0.1 mm steps) at which the text, with a margin, stays on the face */
+    fit() {
+      const F = this.face; if (!F) return;
+      const v = this.v, base = this.feature(), test = h => {
+        const ft = { ...base, h, sp: base.sp, arc: base.arc ? Math.sign(base.arc) * Math.max(Math.abs(base.arc), h) : 0 };
+        const L = Engine.textLoops2D(ft); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const g of L) for (const l of g) for (const q of l) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+        if (F.kind === 'cyl') {
+          const Y = Engine.textCylFrame(ft), room = 2 * Math.min(Y.t0, Y.len - Y.t0);
+          return (y1 - y0) <= 0.85 * room && (x1 - x0) <= Math.PI * Y.R * (F.internal ? 0.6 : 0.9);
+        }
+        /* the text grown by 8 % round its middle must stay on the face */
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, g = 1.08;
+        const L2 = L.map(gl => gl.map(l => l.map(q => [mx + (q[0] - mx) * g, my + (q[1] - my) * g])));
+        const B = Engine.textFrame(ft), o3 = B.o;
+        const inside = q => F.polys2.some(P => { for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) < -1e-6) return false; } return true; });
+        for (const gl of L2) for (const l of gl) for (let i = 0; i < l.length; i += 2) { const w = [0, 1, 2].map(k => o3[k] + B.u[k] * l[i][0] + B.v[k] * l[i][1]); if (!inside([K.vdot(w, F.u), K.vdot(w, F.v)])) return false; }
+        return true;
+      };
+      let lo = 0.5, hi = Math.max(1, F.size);
+      if (!test(lo)) { toast('Text se na plochu nevejde ani malým písmem – zkraťte ho nebo ho rozdělte na řádky.'); return; }
+      for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (test(m)) lo = m; else hi = m; }
+      v.h = Math.max(0.5, Math.floor(lo * 10) / 10); dlg.set('h', v.h);
+      if (v.arc) { v.arc = Math.sign(v.arc) * Math.max(Math.abs(v.arc), v.h); dlg.set('arc', v.arc); }
+      this.schedule();
     },
     onMove(ev) { const h = hitBodies(ev); dom.style.cursor = h ? 'crosshair' : ''; },
     onClick(ev) {
       const h = hitBodies(ev);
       if (!h) {
-        if (this.v.onFace || this.M) return;
+        if (this.v.onFace || this.v.cyl || this.M) return;
         /* on a plane: the click moves the anchor there */
         ray.setFromCamera(evNdc(ev), cam());
         const n = this.v.n, pl = new THREE.Plane(new V3(n[0], n[1], n[2]), -(n[0] * this.v.p[0] + n[1] * this.v.p[1] + n[2] * this.v.p[2]));
         const q = ray.ray.intersectPlane(pl, new V3()); if (!q) return;
         this.v.p = [snapV(q.x), snapV(q.y), snapV(q.z)]; dlg.set('p', this.v.p); this.update(); return;
       }
-      const fc = faceAtHit(h); if (!fc || fc.kind !== 'plane') { toast('Text položte na rovnou plochu.'); return; }
+      const fc = faceAtHit(h);
+      if (fc && fc.kind === 'cyl' && !fc.cyl.partial && !this.M) { this.onCylinder(fc, h.point.toArray()); return; }
+      if (!fc || fc.kind !== 'plane') { toast('Text položte na rovnou plochu nebo na celou válcovou plochu.'); return; }
       let pw = h.point.clone(), nw = v3(fc.n);
       if (this.M) { const inv = this.M.clone().invert(); pw.applyMatrix4(inv); nw.applyMatrix3(new THREE.Matrix3().getNormalMatrix(inv)).normalize(); }
       /* the text goes into the middle of the face (area centre of the face's polygons) */
       const fp = facePolys(fc); let A = 0; const cen = [0, 0, 0];
       for (const q of fp) for (let k = 1; k < q.v.length - 1; k++) { const a = K.surfaceArea([{ v: [q.v[0], q.v[k], q.v[k + 1]], n: q.n }]); A += a; for (let t = 0; t < 3; t++) cen[t] += a * (q.v[0][t] + q.v[k][t] + q.v[k + 1][t]) / 3; }
       if (A > 0) { pw = new V3(cen[0] / A, cen[1] / A, cen[2] / A); if (this.M) pw.applyMatrix4(this.M.clone().invert()); }
-      this.v.cf = true; dlg.set('cf', true);
-      this.v.n = nw.toArray().map(r4); this.v.p = pw.toArray().map(r4); this.v.onFace = true; this.v.place = 'face';
-      dlg.set('place', 'face'); dlg.set('p', this.v.p); this.layout(); this.update();
+      const v = this.v, n = nw.toArray().map(r6);
+      v.cf = true; dlg.set('cf', true); v.tv = 2; v.cyl = null;
+      v.n = n; v.p = pw.toArray().map(r4); v.onFace = true; v.place = 'face';
+      /* on a level face the text runs along the face's longest edges (a box turned on the table gets its text turned with it) */
+      v.ud = null;
+      if (!this.M && Math.abs(n[2]) > 0.9) {
+        const B0 = Engine.textFrame({ n, p: v.p }), keys = new Set(), bins = new Map(); let per = 0;
+        for (const q of fp) for (let i = 0; i < q.v.length; i++) keys.add(K.qk(q.v[i]) + '>' + K.qk(q.v[(i + 1) % q.v.length]));
+        for (const q of fp) for (let i = 0; i < q.v.length; i++) {
+          const a = q.v[i], b = q.v[(i + 1) % q.v.length]; if (keys.has(K.qk(b) + '>' + K.qk(a))) continue;
+          const d = K.vsub(b, a), L = K.vlen(d); if (L < 1e-6) continue; per += L;
+          let ang = Math.atan2(K.vdot(d, B0.v), K.vdot(d, B0.u)) * 180 / Math.PI; ang = ((ang % 180) + 180) % 180; if (ang >= 179.5) ang -= 180;
+          const k = Math.round(ang); bins.set(k, (bins.get(k) || 0) + L);
+        }
+        let best = 0, bk = 0; for (const [k, L] of bins) if (L > best + 1e-9 || (Math.abs(L - best) < 1e-9 && Math.abs(k) < Math.abs(bk))) { best = L; bk = k; }
+        if (best >= 0.2 * per && bk !== 0) {
+          let ang = bk > 90 ? bk - 180 : bk; /* reading left to right as near the usual direction as the edge allows */
+          const t = ang * Math.PI / 180, u = [0, 1, 2].map(i => B0.u[i] * Math.cos(t) + B0.v[i] * Math.sin(t));
+          if (Math.abs(ang) < 89.5) v.ud = u.map(r6);
+        }
+      }
+      if (this.autoA) { v.a = 0; dlg.set('a', 0); this.autoA = false; }
+      if (!this.M) {
+        const B = Engine.textFrame(this.feature()), u = B.u, vv = B.v;
+        const polys2 = fp.map(q => q.v.map(w => [K.vdot(w, u), K.vdot(w, vv)]));
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const P of polys2) for (const q of P) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+        /* the face's own polygons are convex, CCW seen from outside = CCW in the text frame */
+        this.face = { kind: 'plane', polys2: polys2.map(P => (K.area2D(P) < 0 ? P.slice().reverse() : P)), u, v: vv, size: Math.max(x1 - x0, y1 - y0) };
+      } else this.face = null;
+      dlg.set('place', 'face'); dlg.set('p', v.p); this.layout(); this.update();
+    },
+    /* a text wrapped round a whole cylinder (the outside of a round body, or the inside of a hole) */
+    onCylinder(fc, hp) {
+      const y = fc.cyl, v = this.v;
+      let ax = K.vnorm(y.ax), c0 = y.c.slice();
+      /* the letters stand up along the axis: the axis points up (or, lying, towards +X / +Y) */
+      const flip = Math.abs(ax[2]) > 1e-6 ? ax[2] < 0 : Math.abs(ax[0]) > 1e-6 ? ax[0] < 0 : ax[1] < 0;
+      if (flip) { c0 = K.vadd(c0, K.vmul(ax, y.len)); ax = K.vmul(ax, -1); }
+      const rel = K.vsub(hp, c0), rad = K.vsub(rel, K.vmul(ax, K.vdot(rel, ax)));
+      if (K.vlen(rad) < 1e-9) return;
+      const d = K.vnorm(rad), mid = K.vadd(c0, K.vmul(ax, y.len / 2));
+      /* how far the facets lie inside the true circle, how many facets go round, and one facet edge */
+      const P = facePolys(fc); let dmin = Infinity, e0l = 0; const nset = new Set(); let e0 = null; /* e0: the corner farthest out lies on a facet edge */
+      for (const q of P) {
+        const cv = K.vsub(q.v[0], c0), dist = Math.abs(K.vdot(q.n, cv) - K.vdot(q.n, ax) * K.vdot(cv, ax)); dmin = Math.min(dmin, dist);
+        nset.add(Math.round(Math.atan2(K.vdot(q.n, K.cross(ax, d)), K.vdot(q.n, d)) * 180 / Math.PI * 2));
+        for (const w of q.v) { const cw = K.vsub(w, c0), r0 = K.vsub(cw, K.vmul(ax, K.vdot(cw, ax))), l = K.vlen(r0); if (l > e0l) { e0l = l; e0 = K.vmul(r0, 1 / l); } }
+      }
+      const sag = Math.max(0, y.r - dmin), nf = nset.size;
+      v.cyl = { c: c0.map(r6), ax: ax.map(r6), r: r6(y.r), len: r6(y.len), sag: r6(Math.min(sag, y.r * 0.05)), ...(y.internal ? { internal: true } : {}), ...(nf >= 6 && nf <= 720 && e0 ? { nf, e0: e0.map(r6) } : {}) };
+      v.p = K.vadd(mid, K.vmul(d, y.r)).map(r4); v.n = (y.internal ? K.vmul(d, -1) : d).map(r6);
+      v.onFace = true; v.place = 'face'; v.cf = true; v.tv = 2; v.ud = null; dlg.set('cf', true);
+      /* a lying cylinder (a handle, a pen): the text runs along it */
+      if (Math.abs(ax[2]) < 0.5) { if (!v.a || this.autoA) { v.a = 90; this.autoA = true; dlg.set('a', 90); } }
+      else if (this.autoA) { v.a = 0; this.autoA = false; dlg.set('a', 0); }
+      this.face = { kind: 'cyl', internal: !!y.internal, size: Math.max(y.len, Math.PI * y.r) };
+      dlg.set('place', 'face'); dlg.set('p', v.p); this.layout(); this.update();
     },
     onGizmo: null, onDragChange: null,
     ok() { if (!this.tool) return null; const out = this.feature(); out.id = f ? f.id : newId(); return out; },

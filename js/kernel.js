@@ -1450,7 +1450,7 @@ function unpack(d) {
   return out;
 }
 
-return { fromTrianglesFast, decimateTris, faceLoops, planarFace, pointInConvex, splinePoints, threadGroove, orientConsistently, setBsp: v => { USE_BSP = v; }, meshBoolean, setCull: v => { CULL = v; }, setRaw: v => { RAW = v; }, roundCorners, revolveProfiles, revolveLoop, mirror, surfaceArea, fromTriangles, fixOrientation, capTris, rebuildFaces, weldT, boolean, clean, primitive, extrudeProfiles, profilePoints, renderMesh, edgeSegments, chainsOf, edgeFrame, modifyEdges, removal,
+return { fromTrianglesFast, triangulateRegion, decimateTris, faceLoops, planarFace, pointInConvex, splinePoints, threadGroove, orientConsistently, setBsp: v => { USE_BSP = v; }, meshBoolean, setCull: v => { CULL = v; }, setRaw: v => { RAW = v; }, roundCorners, revolveProfiles, revolveLoop, mirror, surfaceArea, fromTriangles, fixOrientation, capTris, rebuildFaces, weldT, boolean, clean, primitive, extrudeProfiles, profilePoints, renderMesh, edgeSegments, chainsOf, edgeFrame, modifyEdges, removal,
          signedVolume, bbox, transform, translate, pack, unpack, mkPoly, edgeMapOf, featureEdges, inPoly2D, area2D, qk, vsub, vadd, vmul, vdot, vnorm, vlen, cross };
 })();
 

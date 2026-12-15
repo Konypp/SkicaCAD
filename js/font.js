@@ -6,7 +6,11 @@ const SKICA_FONTS = {"sans":{"asc":928,"desc":-236,"g":{" ":[318,[]],"!":[401,[[
         a: angle (deg), bold, sp: letter spacing (mm), al: 'l' | 'c' | 'r' (anchor at the lines' left end, middle or right end),
         lh: line spacing (× letter height, default 1.5), ws: letter width (%, default 100), sl: slant (deg, italic),
         arc: radius (mm) of the arc the baseline follows (0 = straight; positive bends round the top of a circle, negative
-        round the bottom), mir: mirrored (to read from the other side, e.g. engraved into a bottom face) } */
+        round the bottom), mir: mirrored (to read from the other side, e.g. engraved into a bottom face),
+        kern: even out the gaps between letters (automatic kerning: AV, To, LT, P. … close up),
+        cc: the anchor is the middle of the text (straight text: the middle of the capital-letter band of all the lines,
+            whatever accents and descenders stick out; text on an arc: the centre of the arc),
+        tv: 2 = text on an arc is spaced at half the letter height, so the letters neither fan out nor crowd together } */
 /* the fonts to choose from: key → regular and bold glyph sets (the bold of DejaVu Sans is stored as 'bold') */
 const SKICA_FONT_LIST = [['sans', 'DejaVu Sans', 'sans', 'bold'], ['serif', 'DejaVu Serif', 'serif', 'serifB'], ['mono', 'DejaVu Sans Mono', 'mono', 'monoB'],
   ['inter', 'Inter', 'inter', 'interB'], ['poppins', 'Poppins', 'poppins', 'poppinsB'], ['libsans', 'Liberation Sans', 'libsans', 'libsansB'], ['carlito', 'Carlito', 'carlito', 'carlitoB'],
@@ -15,43 +19,114 @@ function skicaFont(e) {
   const r = SKICA_FONT_LIST.find(x => x[0] === (e.font || 'sans')) || SKICA_FONT_LIST[0], k = e.bold === false ? r[2] : r[3];
   return SKICA_FONTS[k] || SKICA_FONTS[e.bold === false ? 'sans' : 'bold'];
 }
+/* automatic kerning, worked out from the letter shapes (the fonts carry no kerning tables): each glyph is cut into thin
+   horizontal bands, the white gap between two neighbours is measured band by band and compared with the gap between two
+   straight stems (H H, n n). Pairs with much more white than that (A V, T o, L T, P .) move closer, never so close that the
+   letters come nearer than half a stem gap; letters that would touch move apart. Two digits are never kerned (numbers keep
+   their even, tabular look). Results are cached per font. */
+const SKICA_KERN_NB = 96, skicaKernCache = new Map();
+function skicaKernProfile(F, ch) {
+  let D = skicaKernCache.get(F); if (!D) { D = { p: new Map(), k: new Map(), ref: 0 }; skicaKernCache.set(F, D); }
+  let P = D.p.get(ch); if (P) return P;
+  const g = F.g[ch], NB = SKICA_KERN_NB, lo = F.desc, bh = (F.asc - F.desc) / NB;
+  const Lb = new Float64Array(NB).fill(Infinity), Rb = new Float64Array(NB).fill(-Infinity);
+  if (g) for (const c of g[1]) for (let i = 0; i < c.length; i += 2) {
+    const x1 = c[i], y1 = c[i + 1], j = (i + 2) % c.length, x2 = c[j], y2 = c[j + 1], ya = Math.min(y1, y2), yb = Math.max(y1, y2);
+    const b0 = Math.max(0, Math.floor((ya - lo) / bh)), b1 = Math.min(NB - 1, Math.floor((yb - lo) / bh));
+    for (let b = b0; b <= b1; b++) {
+      if (y1 === y2) { Lb[b] = Math.min(Lb[b], x1, x2); Rb[b] = Math.max(Rb[b], x1, x2); continue; }
+      for (const y of [Math.max(ya, lo + b * bh), Math.min(yb, lo + (b + 1) * bh)]) {
+        const x = x1 + (x2 - x1) * (y - y1) / (y2 - y1); if (x < Lb[b]) Lb[b] = x; if (x > Rb[b]) Rb[b] = x;
+      }
+    }
+  }
+  P = { L: Lb, R: Rb, adv: g ? g[0] : 0 }; D.p.set(ch, P); return P;
+}
+function skicaKernGaps(F, a, b) {
+  const A = skicaKernProfile(F, a), B = skicaKernProfile(F, b), NB = SKICA_KERN_NB;
+  let s = 0, n = 0, near = Infinity, same = Infinity;
+  for (let i = 0; i < NB; i++) {
+    if (A.R[i] === -Infinity) continue;
+    if (B.L[i] < Infinity) { const g = A.adv - A.R[i] + B.L[i]; s += g; n++; if (g < same) same = g; }
+    for (let j = Math.max(0, i - 1); j <= Math.min(NB - 1, i + 1); j++) if (B.L[j] < Infinity) near = Math.min(near, A.adv - A.R[i] + B.L[j]);
+  }
+  return { mean: n ? s / n : 0, near, same, n };
+}
+/* kerning of the pair a b in font units (negative = closer) */
+function skicaKern(F, a, b) {
+  const D = skicaKernCache.get(F) || (skicaKernProfile(F, 'H'), skicaKernCache.get(F));
+  const key = a + '\u0000' + b; let k = D.k.get(key); if (k !== undefined) return k;
+  if (!D.ref) D.ref = (skicaKernGaps(F, 'H', 'H').mean + skicaKernGaps(F, 'n', 'n').mean) / 2 || 180;
+  const ref = D.ref, G = skicaKernGaps(F, a, b); k = 0;
+  if (G.n && !(/[0-9]/.test(a) && /[0-9]/.test(b))) {
+    const eff = 0.7 * G.near + 0.3 * G.mean;
+    if (eff > 1.15 * ref) k = -Math.min(160, (eff - 1.15 * ref) * 0.9);
+    if (k < 0) k = Math.min(0, Math.max(k, 0.5 * ref - G.same, 0.2 * ref - G.near));
+    if (G.same < 0) k = 0.1 * ref - G.same;
+  }
+  k = Math.round(k); D.k.set(key, k); return k;
+}
 function skicaTextMetrics(e) {
   const F = skicaFont(e), H = F.g.H;
   let cap = 0; for (const c of H[1]) for (let i = 1; i < c.length; i += 2) cap = Math.max(cap, c[i]);
   const k = (e.h || 0) / (cap || 730), ws = Number(e.ws) > 0 ? Number(e.ws) / 100 : 1, kx = k * ws, sp = Number(e.sp) || 0;
   const lines = String(e.s || '').split('\n'), lh = (Number(e.lh) > 0 ? Number(e.lh) : 1.5) * (e.h || 0);
-  const widths = lines.map(l => [...l].reduce((t, ch) => t + ((F.g[ch] || F.g['?'])[0] * kx + sp), 0) - (l.length ? sp : 0));
-  return { F, k, kx, sp, lines, lh, widths };
+  /* the pen position of every letter of every line, and the width of each line */
+  const pos = [], widths = [];
+  for (const l of lines) {
+    const xs = []; let x = 0, prev = null;
+    for (const ch of l) {
+      const gch = F.g[ch] ? ch : '?';
+      if (prev !== null) { x += sp; if (e.kern) x += skicaKern(F, prev, gch) * kx; }
+      xs.push(x); x += F.g[gch][0] * kx; prev = gch;
+    }
+    pos.push(xs); widths.push(x);
+  }
+  return { F, k, kx, sp, lines, lh, widths, pos };
 }
-function skicaTextLoops(e) {
+/* the outline loops of the text, one list per letter (a letter's loops: its outlines and the holes in them) */
+function skicaTextGlyphs(e) {
   const out = [];
   if (!e.s || !(e.h > 0)) return out;
-  const { F, k, kx, sp, lines, lh, widths } = skicaTextMetrics(e);
+  const { F, k, kx, lines, lh, widths, pos } = skicaTextMetrics(e);
   const a = (e.a || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), ts = Math.tan(Math.max(-45, Math.min(45, Number(e.sl) || 0)) * Math.PI / 180);
   const R = Number(e.arc) || 0, mir = !!e.mir, al = e.al === 'c' ? 0.5 : e.al === 'r' ? 1 : 0;
+  /* the letters laid out straight (before bending, mirroring and turning) */
+  const flat = [];
   lines.forEach((line, li) => {
-    let x = -al * widths[li];
+    const x0 = -al * widths[li]; let ci = 0;
     for (const ch of line) {
-      const g = F.g[ch] || F.g['?'];
-      for (const c of g[1]) {
+      const g = F.g[ch] || F.g['?'], x = x0 + pos[li][ci++];
+      if (!g[1].length) continue;
+      flat.push(g[1].map(c => {
         const pts = [];
-        for (let i = 0; i < c.length; i += 2) {
-          const gy = c[i + 1] * k - li * lh;
-          let lx = x + c[i] * kx + c[i + 1] * k * ts, ly = gy;
-          if (Math.abs(R) > 1e-6) { const t = lx / R, r = R + ly; lx = r * Math.sin(t); ly = r * Math.cos(t) - R; }
-          if (mir) lx = -lx;
-          pts.push([Math.round((e.x + lx * ca - ly * sa) * 1e4) / 1e4, Math.round((e.y + lx * sa + ly * ca) * 1e4) / 1e4]);
-        }
-        out.push(mir ? pts.reverse() : pts);
-      }
-      x += g[0] * kx + sp;
+        for (let i = 0; i < c.length; i += 2) { const gy = c[i + 1] * k - li * lh; pts.push([x + c[i] * kx + c[i + 1] * k * ts, gy]); }
+        return pts;
+      }));
     }
   });
+  let dx = 0, dy = 0;
+  if (e.cc && flat.length) {
+    let x0 = Infinity, x1 = -Infinity; for (const G of flat) for (const p of G) for (const q of p) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; }
+    dx = -(x0 + x1) / 2;
+    dy = Math.abs(R) > 1e-6 ? 0 : -(e.h - (lines.length - 1) * lh) / 2;
+  }
+  const Rm = Math.abs(R) > 1e-6 && Number(e.tv) >= 2 ? R + e.h / 2 : R; /* the radius the letters are spaced along */
+  for (const G of flat) out.push(G.map(f => {
+    const pts = f.map(([fx, fy]) => {
+      let lx = fx + dx, ly = fy + dy;
+      if (Math.abs(R) > 1e-6) { const t = lx / Rm, r = R + ly; lx = r * Math.sin(t); ly = r * Math.cos(t) - (e.cc ? 0 : R); }
+      if (mir) lx = -lx;
+      return [Math.round((e.x + lx * ca - ly * sa) * 1e4) / 1e4, Math.round((e.y + lx * sa + ly * ca) * 1e4) / 1e4];
+    });
+    return mir ? pts.reverse() : pts;
+  }));
   return out;
 }
+function skicaTextLoops(e) { return [].concat(...skicaTextGlyphs(e)); }
 /* overall size of the text (width of the longest line, height of the lines) in mm, before rotation and bending */
 function skicaTextSize(e) {
   const { lines, lh, widths } = skicaTextMetrics(e);
   return { w: Math.max(0, ...widths), h: (e.h || 0) + lh * (lines.length - 1) };
 }
-if (typeof module !== 'undefined') module.exports = { SKICA_FONTS, SKICA_FONT_LIST, skicaTextLoops, skicaTextSize };
+if (typeof module !== 'undefined') module.exports = { SKICA_FONTS, SKICA_FONT_LIST, skicaTextLoops, skicaTextGlyphs, skicaTextSize, skicaKern };

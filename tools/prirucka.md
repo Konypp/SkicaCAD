@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 2.83, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 2.84, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -115,7 +115,7 @@ Většina příkazů otevře dialog s parametry a náhled v pohledu. Pole **Oper
 | Válec, Koužel | – | průměr, výška, poloha základny |
 | Koule | – | průměr, poloha |
 | Torus | – | poloměr, poloměr trubice, poloha |
-| Text | – | text jako těleso (Základní tělesa → Text): více řádků; písmo z 10 nabídnutých (DejaVu Sans, DejaVu Serif, DejaVu Sans Mono, Inter, Poppins, Liberation Sans, Carlito, Lora, Caladea, Liberation Serif), ve výběru napsaných přímo daným písmem; umístění vodorovně (XY), svisle zepředu (XZ), svisle zboku (YZ) nebo klepnutím na rovnou plochu tělesa; výška písmen, výška textu nebo hloubka vyrytí, zarovnání, rozestup a šířka písmen, natočení, sklon, řádkování, oblouk, tučné, zrcadlově, poloha bodu ukotvení (na ploše tělesa se text postaví doprostřed plochy – volba Střed textu v bodě ukotvení); úprava kroku Text ukazuje text tam, kam ho přesunuly nebo otočily pozdější kroky, a po potvrzení tam zůstane; text vznikne vždy jako samostatné těleso (na ploše na ní přesně sedí), spojit nebo vyříznout ho jde pak přes Tvar → Kombinovat |
+| Text | – | text jako těleso (Základní tělesa → Text): více řádků; písmo z 10 nabídnutých (DejaVu Sans, DejaVu Serif, DejaVu Sans Mono, Inter, Poppins, Liberation Sans, Carlito, Lora, Caladea, Liberation Serif), ve výběru napsaných přímo daným písmem; umístění vodorovně (XY), svisle zepředu (XZ), svisle zboku (YZ) nebo klepnutím na rovnou nebo válcovou plochu tělesa (na plášť válce i do otvoru se text navine, na ležícím válci běží podél osy; na vodorovné ploše natočeného tělesa se natočí podél jejích dlouhých hran); výška písmen (tlačítko Přizpůsobit velikost ploše nastaví největší, která se vejde), výška textu nebo hloubka vyrytí, zarovnání, rozestup a šířka písmen, vyrovnání mezer mezi písmeny (kerning: AV, To, L. se přisunou k sobě), natočení, sklon, řádkování, oblouk (vystředěný text do oblouku obíhá kolem bodu ukotvení), tučné, zrcadlově, poloha bodu ukotvení (na ploše tělesa se text postaví doprostřed plochy – volba Střed textu v bodě ukotvení); úprava kroku Text ukazuje text tam, kam ho přesunuly nebo otočily pozdější kroky, a po potvrzení tam zůstane; text vznikne vždy jako samostatné těleso (na ploše na ní přesně sedí), spojit nebo vyříznout ho jde pak přes Tvar → Kombinovat; Provedení Do hloubky ho na ploše tělesa vytvoří pod plochou, připravený k odečtení. Když text přečnívá přes okraj plochy, dialog upozorní |
 | Šroub, Matice, Pant | – | viz kapitola 6 |
 
 Základní tvary umístíte klepnutím do pohledu nebo manipulátorem, rozměry zadáte v dialogu.

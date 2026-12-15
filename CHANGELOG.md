@@ -1,5 +1,17 @@
 # Changelog
 
+## Beta 2.84
+
+- **Text – vyrovnané mezery mezi písmeny (kerning)**: dvojice, mezi kterými zůstávala velká mezera (AV, To, Ty, LT, P., T., Yo…), se automaticky přisunou k sobě podle tvaru písmen, u všech 10 písem. Zapnuto u nových textů (volba „Vyrovnat mezery mezi písmeny“), i u textu ve skice. Dvě číslice za sebou se nepřisouvají (čísla zůstanou rovnoměrná).
+- **Text na válcovou plochu**: klepnutím na plášť válce (i na vnitřní stěnu otvoru) se text na plochu navine – písmena sledují zakřivení, nejsou to rovné desky. Postaví se doprostřed výšky pláště, tam, kam jste klepli; manipulátorem ho posunete kolem dokola i nahoru a dolů. Na ležícím válci (rukojeť, tužka) běží text podél osy (natočení 90°).
+- **Text na ploše sleduje její hrany**: na vodorovné ploše natočeného tělesa (krabička otočená na stole) se text natočí podél dlouhých hran plochy.
+- **Přizpůsobit velikost ploše**: tlačítko nastaví největší výšku písmen, při které se text i s okrajem vejde na plochu (rovnou i válcovou). Když text přes okraj plochy přečnívá, dialog upozorní.
+- **Provedení: Vystouplý / Do hloubky**: na ploše tělesa může text místo nad plochu sahat do hloubky pod ni – vznikne těleso připravené k vyříznutí přes Tvar → Kombinovat → Odečíst.
+- **Střed textu na ploše**: nově vložený text se vystředí podle pásu velkých písmen (diakritika a ocásky ho už neposouvají); text do oblouku se vystředí na střed oblouku, takže na kulatém víčku obíhá kolem jeho středu. Písmena v oblouku jsou rozmístěná v polovině výšky písmen, takže se nahoře nerozevírají a dole nesbíhají.
+- **Rychlejší text**: dlouhý text se počítá řádově rychleji (120 znaků: z 11 s na ~1 s) – písmena, která se nedotýkají, se už nespojují booleanem.
+- **Čistší síť po spojení a vyříznutí**: po kombinaci těles (a u starších textů se spojením / vyříznutím) se zacelí vlasové trhliny a odstraní zpětné hroty v plochách, které boolean občas nechal na hranách (lepší pro slicery).
+- Dříve vytvořené texty zůstávají přesně tak, jak byly (kerning si můžete zapnout v úpravě kroku).
+
 ## Beta 2.83
 
 - **Pružina spirálová – opraveno**: oko na vnějším konci sahalo na předchozí závit a pružinu v tom místě spojilo (zablokovalo); konec pásku navíc zasahoval do otvoru oka. Oko teď leží vně spirály s mezerou jako mezi závity, pásek vstupuje do náboje i oka šikmo a otvory zůstávají volné.
