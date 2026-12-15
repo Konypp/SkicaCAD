@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 2.89
+
+- **Textura, motiv ze SVG**: po načtení souboru začíná motiv jako jeden kus – **jedna řada a jeden sloupec** (na válci jednou dokola). Počty pak můžete zvýšit.
+
 ## Beta 2.88
 
 - **Textura s motivem ze SVG – opraveno pomalé počítání**:

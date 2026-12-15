@@ -6994,6 +6994,8 @@ function startTexture(editIndex, f) {
     loadSvg(text, name) {
       const m = svgMotif(text), v = this.v;
       v.mode = 'motif'; dlg.set('mode', 'motif'); v.ents = m.ents; v.entsName = name; this.svgInfo = m;
+      /* a drawing loaded from a file starts as one motif: one row, one column (one round a cylinder) */
+      v.rep = 1; v.rows = 1; dlg.set('rep', 1); dlg.set('rows', 1);
       /* the drawing's own size is often far too big (a logo of hundreds of mm): the width starts at what fits */
       if (!(v.width > 0) || v.width > m.w) v.width = Math.round(m.w * 10) / 10;
       this.fitWidth(false); dlg.set('width', v.width);
