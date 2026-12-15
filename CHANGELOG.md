@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 2.85
+
+- **Textura – nové vzory**: **Cikcak (šipky)**, **Pletení (košík)** a **Osmiúhelníky** (osmiúhelníky se čtverečky mezi rohy). Fungují na válci i na rovné ploše, s natočením i s volbou Jen celé buňky.
+- **Textura – motiv ze SVG znovu**: u Vlastního motivu tlačítko **Načíst motiv ze SVG…** (a Použít skicu pro návrat ke skice). Soubor se zpracuje tak, aby fungoval i velký: křivky se zjednoduší na 0,1 % velikosti výkresu (nejvýš 6000 bodů), drobné tečky a zdvojené tvary se vynechají, motiv se vystředí a Šířka motivu se nastaví tak, aby se vešel. Tvary, které se v SVG překrývají, se hned při načtení sloučí – dřív kvůli nim výpočet běžel minuty (zkušební motiv se 72 překrývajícími se kroužky: ze 165 s na necelé 2 s). Díry v motivu ze souboru (písmeno O, mezikruží) zůstanou dírami, i u motivů načtených dřív (dřív se zaplnily).
+- **Textura na rovné ploše – rychlejší a bez booleanu**: vzor se do plochy vestaví přímo; buňky, které přesahují přes okraj plochy nebo do otvoru, se zkrátí rovným řezem 0,05 mm před okrajem (úzké zbytky se vynechají). Puntíky na kvádru: z 22 s na ~3 s. Náhled ukazuje přesně to, co vznikne.
+- **Textura na válci – rychlejší** (2–4× díky lehčímu dočištění sítě) a **bez děr**: opraveny cihly (spáry mezi posunutými řadami nechávaly v síti stovky trhlin), natočené vzory u konců rozsahu (useknuté buňky se překládaly) a drobné trhliny u kamínků, plástve a trojúhelníků.
+- Rychlejší rozpoznání profilů ve skicách s mnoha obrysy (motivy, importované SVG).
+
 ## Beta 2.84
 
 - **Text – vyrovnané mezery mezi písmeny (kerning)**: dvojice, mezi kterými zůstávala velká mezera (AV, To, Ty, LT, P., T., Yo…), se automaticky přisunou k sobě podle tvaru písmen, u všech 10 písem. Zapnuto u nových textů (volba „Vyrovnat mezery mezi písmeny“), i u textu ve skice. Dvě číslice za sebou se nepřisouvají (čísla zůstanou rovnoměrná).

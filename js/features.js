@@ -66,11 +66,13 @@ function closedLoops(sk) {
   return out;
 }
 function regions(sk) {
-  const L = closedLoops(sk).map(l => ({ ...l, a: Math.abs(KK.area2D(l.pts)) }));
-  L.forEach(A => { A.parents = L.filter(B => B !== A && B.a > A.a && A.pts.every(p => KK.inPoly2D(p, B.pts))).sort((s, t) => s.a - t.a); });
+  const L = closedLoops(sk).map(l => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of l.pts) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; } return { ...l, a: Math.abs(KK.area2D(l.pts)), bb: [x0, y0, x1, y1] }; });
+  /* a loop can only lie in a bigger one whose box holds its box (checked first: quick with many loops, e.g. an SVG) */
+  const holds = (B, A) => B.bb[0] <= A.bb[0] + 1e-9 && B.bb[1] <= A.bb[1] + 1e-9 && B.bb[2] >= A.bb[2] - 1e-9 && B.bb[3] >= A.bb[3] - 1e-9;
+  L.forEach(A => { A.parents = L.filter(B => B !== A && B.a > A.a && holds(B, A) && A.pts.every(p => KK.inPoly2D(p, B.pts))).sort((s, t) => s.a - t.a); });
   /* the inside of a letter (the hole of an "o") is not a profile of its own */
   return L.filter(A => !A.txt || A.parents.filter(B => B.ei === A.ei).length % 2 === 0)
-    .map(A => ({ ei: A.ei, pts: A.pts, holes: L.filter(C => C.parents[0] === A).map(C => ({ ei: C.ei, pts: C.pts })) }));
+    .map(A => ({ ei: A.ei, pts: A.pts, holes: L.filter(C => C.parents[0] === A).map(C => ({ ei: C.ei, pts: C.pts })), depth: A.parents.length }));
 }
 
 /* ---------- small math ---------- */
@@ -267,7 +269,9 @@ function texWrap(tris, f, raw) {
     }
     return out;
   };
-  const put = q => { const th = q[0] / R, rr = R + q[2], cs = Math.cos(th) * rr, sn = Math.sin(th) * rr; for (let k = 0; k < 3; k++) arr.push(Math.round((F.c[k] + F.a[k] * q[1] + F.u[k] * cs + F.v[k] * sn) * 1e6) / 1e6 + 0); }; /* + 0: no -0 (a different key) */
+  /* s is taken round to [0, C) and rounded first, so a cell's corner across the seam and its neighbour's land on the very same point */
+  const rnd = x => Math.round(x * 1e7) / 1e7, canon = x => { let s = rnd(((x % C) + C) % C); if (s >= C - 5e-8) s = 0; return s; };
+  const put = q => { const th = canon(q[0]) / R, rr = R + rnd(q[2]), cs = Math.cos(th) * rr, sn = Math.sin(th) * rr; const zq = rnd(q[1]); for (let k = 0; k < 3; k++) arr.push(Math.round((F.c[k] + F.a[k] * zq + F.u[k] * cs + F.v[k] * sn) * 1e6) / 1e6 + 0); }; /* + 0: no -0 (a different key) */
   const tri = (a, b, c) => { put(a); put(b); put(c); };
   for (const T of tris) {
     const mn = Math.min(T[0][0], T[1][0], T[2][0]), mx = Math.max(T[0][0], T[1][0], T[2][0]);
@@ -314,7 +318,7 @@ function insetConvex(P, d, edgeD) {
   return Q.length >= 3 && Math.abs(KK.area2D(Q)) > 1e-6 ? Q : null;
 }
 /* the cells of a pattern (convex polygons, CCW, in s / z), seamless round the circumference: a whole number of them fits */
-const TEX_PATTERNS = ['pebbles', 'hex', 'diamond', 'triangles', 'bricks', 'squares', 'dots', 'ribs'];
+const TEX_PATTERNS = ['pebbles', 'hex', 'diamond', 'triangles', 'bricks', 'squares', 'dots', 'ribs', 'chevron', 'basket', 'octagons'];
 function texCellsOf(f, C, z0, z1) {
   const a = Math.max(1, Number(f.size) || 6), pat = TEX_PATTERNS.includes(f.pattern) ? f.pattern : 'pebbles', cells = [];
   const jit = Math.max(0, Math.min(1, (f.rand === undefined || f.rand === '' ? 60 : Number(f.rand)) / 100)), rnd = texRng(f.seed || 1);
@@ -323,14 +327,15 @@ function texCellsOf(f, C, z0, z1) {
        they fit the range exactly: whole cells from edge to edge (Jen celé buňky), or rows centred on both edges, so the
        cut cells there are halves and the pattern runs right up to the edge */
     const ns = Math.max(3, Math.round(C / cw)), w = C / ns, rh = typeof rhOf === 'function' ? rhOf(w) : rhOf;
-    const smp = mk(0, 0, w, rh), ch = Math.max(...smp.map(q => q[1])) - Math.min(...smp.map(q => q[1])), Z = z1 - z0;
+    const many = P => (typeof P[0][0] === 'number' ? [P] : P); /* mk gives one cell or several (a tile of the pattern) */
+    const smp = many(mk(0, 0, w, rh)).flat(), ch = Math.max(...smp.map(q => q[1])) - Math.min(...smp.map(q => q[1])), Z = z1 - z0;
     let n, sY, yc0;
     if (whole) { n = Math.max(1, Math.round((Z - ch) / rh) + 1); sY = Z / ((n - 1) * rh + ch); yc0 = z0 + ch * sY / 2; }
     else { n = Math.max(1, Math.round(Z / rh)); sY = Z / (n * rh); yc0 = z0; }
     const j0 = -Math.ceil(ch / rh) - 1, j1 = n + Math.ceil(ch / rh);
     if (ns * (j1 - j0 + 1) > (f._lim || 8000)) throw new Error('Vzor by měl příliš mnoho buněk; zvětšete jejich velikost');
     const sc = (P, y) => { const Q = P.map(q => [q[0], y + (q[1] - y) * sY]); if (P.dot) Q.dot = P.dot.map(q => [q[0], y + (q[1] - y) * sY]); return Q; };
-    for (let j = j0; j <= j1; j++) for (let i = 0; i < ns; i++) { const y = yc0 + j * rh * sY; cells.push(sc(mk((i + 0.5 + (off && (j & 1) ? 0.5 : 0)) * w, y, w, rh), y)); }
+    for (let j = j0; j <= j1; j++) for (let i = 0; i < ns; i++) { const y = yc0 + j * rh * sY; for (const P of many(mk((i + 0.5 + (off && (j & 1) ? 0.5 : 0)) * w, y, w, rh))) cells.push(sc(P, y)); }
   };
   const ngon = (cx, cy, r, n, a0) => Array.from({ length: n }, (_, k) => [cx + r * Math.cos(a0 + 2 * Math.PI * k / n), cy + r * Math.sin(a0 + 2 * Math.PI * k / n)]);
   if (pat === 'pebbles') {
@@ -357,15 +362,37 @@ function texCellsOf(f, C, z0, z1) {
       cells.push([[x, y], [x + w, y], [x + w / 2, y + th]], [[x + w / 2, y + th], [x + w, y], [x + 1.5 * w, y + th]]);
     }
   }
-  else if (pat === 'bricks') grid(a * 2, a, true, (x, y, w) => [[x - w / 2, y - a / 2], [x + w / 2, y - a / 2], [x + w / 2, y + a / 2], [x - w / 2, y + a / 2]]);
+  else if (pat === 'bricks') grid(a * 2, a, true, (x, y, w) => [[x - w / 2, y - a / 2], [x, y - a / 2], [x + w / 2, y - a / 2], [x + w / 2, y + a / 2], [x, y + a / 2], [x - w / 2, y + a / 2]]); /* the middles of the long sides are corners of the bricks above and below: no T-junctions in the joint floor */
   else if (pat === 'squares') grid(a, a, false, (x, y, w) => [[x - w / 2, y - a / 2], [x + w / 2, y - a / 2], [x + w / 2, y + a / 2], [x - w / 2, y + a / 2]]);
   else if (pat === 'dots') grid(a, w => w * Math.sqrt(3) / 2, true, (x, y, w) => { const P = ngon(x, y, w / Math.sqrt(3), 6, Math.PI / 2); P.dot = ngon(x, y, w * 0.36, 18, 0); return P; }); /* round bumps, each in a honeycomb tile */
+  else if (pat === 'chevron') { /* zig-zag: columns of parallelograms leaning one way and the other (a tile = two columns) */
+    grid(a * 1.6, a, false, (x, y, w) => { const c = w / 4, t = c * 0.7; return [[[x - 2 * c, y - a / 2 - t], [x, y - a / 2 + t], [x, y + a / 2 + t], [x - 2 * c, y + a / 2 - t]], [[x, y - a / 2 + t], [x + 2 * c, y - a / 2 - t], [x + 2 * c, y + a / 2 - t], [x, y + a / 2 + t]]]; });
+  }
+  else if (pat === 'basket') { /* basket weave: squares of two planks, lying and standing in turn (a tile = 2 × 2 squares) */
+    grid(a * 2, a * 2, false, (x, y, w, rh) => {
+      const s = w / 2, t = rh / 2, out = [];
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const x0 = x - w / 2 + i * s, y0 = y - rh / 2 + j * t;
+        /* the long sides carry the corner where the neighbouring square's planks meet (no T-junctions) */
+        if ((i + j) & 1) for (const u of [0, s / 2]) out.push([[x0 + u, y0], [x0 + u + s / 2, y0], [x0 + u + s / 2, y0 + t / 2], [x0 + u + s / 2, y0 + t], [x0 + u, y0 + t], [x0 + u, y0 + t / 2]]);
+        else for (const v of [0, t / 2]) out.push([[x0, y0 + v], [x0 + s / 2, y0 + v], [x0 + s, y0 + v], [x0 + s, y0 + v + t / 2], [x0 + s / 2, y0 + v + t / 2], [x0, y0 + v + t / 2]]);
+      }
+      return out;
+    });
+  }
+  else if (pat === 'octagons') { /* octagons with small squares between their corners */
+    grid(a, a, false, (x, y, w, rh) => {
+      const k = 1 / (2 + Math.SQRT2), ex = w * k, ey = rh * k; /* the cut corner of the octagon */
+      return [[[x - w / 2 + ex, y - rh / 2], [x + w / 2 - ex, y - rh / 2], [x + w / 2, y - rh / 2 + ey], [x + w / 2, y + rh / 2 - ey], [x + w / 2 - ex, y + rh / 2], [x - w / 2 + ex, y + rh / 2], [x - w / 2, y + rh / 2 - ey], [x - w / 2, y - rh / 2 + ey]],
+        [[x + w / 2, y + rh / 2 - ey], [x + w / 2 + ex, y + rh / 2], [x + w / 2, y + rh / 2 + ey], [x + w / 2 - ex, y + rh / 2]]];
+    });
+  }
   else if (pat === 'ribs') { /* ribs along the axis, the full height of the range */
     const ns = Math.max(3, Math.round(C / a)), w = C / ns;
     for (let i = 0; i < ns; i++) cells.push([[i * w, z0 - 1], [(i + 1) * w, z0 - 1], [(i + 1) * w, z1 + 1], [i * w, z1 + 1]]);
   }
   /* keep each cell inside the range */
-  const clipZ = P => { let Q = halfClip(P, [0, z0], [0, 1], 0); if (Q.length >= 3) Q = halfClip(Q, [0, z1], [0, -1], 0); return Q.length >= 3 && Math.abs(KK.area2D(Q)) > 1e-4 ? Q : null; };
+  const clipZ = P => { let Q = halfClip(P, [0, z0], [0, 1], 0); if (Q.length >= 3) Q = halfClip(Q, [0, z1], [0, -1], 0); return Q.length >= 3 && Math.abs(KK.area2D(Q)) > 1e-9 ? Q : null; };
   /* a cell cut by the range is marked: with whole cells only (Jen celé buňky) it stays a plain joint floor */
   return cells.map(P => { const Q = clipZ(P); if (!Q) return null; if (Math.abs(KK.area2D(Q)) < Math.abs(KK.area2D(P)) - 1e-4) Q.cut = true; if (P.dot) { const D = clipZ(P.dot); Q.dot = D || null; Q.cut = !D || Math.abs(KK.area2D(D)) < Math.abs(KK.area2D(P.dot)) - 1e-4; } return Q; }).filter(Boolean);
 }
@@ -382,6 +409,9 @@ function texLattice(f) {
   if (pat === 'squares') return { w: a, rh: a, off: false };
   if (pat === 'triangles') return { w: a, rh: a * h3, off: true };
   if (pat === 'ribs') return { w: a, rh: 0, off: false };
+  if (pat === 'chevron') return { w: 1.6 * a, rh: a, off: false };
+  if (pat === 'basket') return { w: 2 * a, rh: 2 * a, off: false };
+  if (pat === 'octagons') return { w: a, rh: a, off: false };
   return null;
 }
 function texCylLattice(f, C) {
@@ -409,7 +439,7 @@ function texCellsCyl(f, C, z0, z1) {
   const px0 = Math.min(...cs.map(q => q[0])), px1 = Math.max(...cs.map(q => q[0])), py0 = Math.min(...cs.map(q => q[1])), py1 = Math.max(...cs.map(q => q[1]));
   const K = Math.ceil((px1 - px0) / Lt.w) + 2, N = Math.ceil((py1 - py0) / rh) + 2, X0 = Math.floor(px0 / Lt.w) * Lt.w - Lt.w, Y0 = py0 - rh;
   const raw = texCellsOf({ ...f, whole: false, _lim: 40000 }, K * Lt.w, Y0, Y0 + N * rh);
-  const clipZ = P => { let Q = halfClip(P, [0, z0], [0, 1], 0); if (Q.length >= 3) Q = halfClip(Q, [0, z1], [0, -1], 0); return Q.length >= 3 && Math.abs(KK.area2D(Q)) > 1e-4 ? Q : null; };
+  const clipZ = P => { let Q = halfClip(P, [0, z0], [0, 1], 0); if (Q.length >= 3) Q = halfClip(Q, [0, z1], [0, -1], 0); return Q.length >= 3 && Math.abs(KK.area2D(Q)) > 1e-9 ? Q : null; };
   const out = [];
   for (const P of raw) {
     const M = P.map(q => toS([q[0] + X0, q[1]])), Q = clipZ(M); if (!Q) continue;
@@ -496,12 +526,16 @@ function texBand(f) {
       for (let k = 1; k < aO.length; k++) if (aO[k] < aO[k - 1]) aO[k] += 2 * Math.PI;
       const nO = O.length, nI = I.length; let i = 0, j = 0;
       const oA = k => (k < nO ? aO[k] : aO[k - nO] + 2 * Math.PI), iA = k => (k < nI ? aI[k] : aI[k - nI] + 2 * Math.PI);
+      const zt = []; let bad = false;
       while (i < nO || j < nI) {
         /* where the cell reaches the end of the range the floor has no width there: flat triangles are left out */
-        const put = (A, B, Cq) => { if (Math.abs((B[0] - A[0]) * (Cq[1] - A[1]) - (B[1] - A[1]) * (Cq[0] - A[0])) > 1e-7) tris.push([A, B, Cq]); };
+        const put = (A, B, Cq) => { const ar = (B[0] - A[0]) * (Cq[1] - A[1]) - (B[1] - A[1]) * (Cq[0] - A[0]); if (ar < -1e-7) bad = true; if (Math.abs(ar) > 1e-7) zt.push([A, B, Cq]); };
         if (j >= nI || (i < nO && oA(i + 1) <= iA(j + 1))) { put(O[i % nO], O[(i + 1) % nO], I[j % nI]); i++; }
         else { put(O[i % nO], I[(j + 1) % nI], I[j % nI]); j++; }
       }
+      /* a sliver of a cell (cut by the end of the range on a turned pattern) does not zip cleanly: it stays joint floor */
+      if (bad) { for (let k = 0; k < P.length; k++) { const A = P[k], B = P[(k + 1) % P.length]; tris.push([[pc[0], pc[1], fl], [A[0], A[1], fl], [B[0], B[1], fl]]); } continue; }
+      for (const t of zt) tris.push(t);
     }
     for (let i = 0; i < rings.length - 1; i++) { const A = rings[i], B = rings[i + 1]; for (let j = 0; j < NA; j++) { const k = (j + 1) % NA; tris.push([A[j], A[k], B[k]], [A[j], B[k], B[j]]); } }
     const T = rings[rings.length - 1], ct = [gc[0], gc[1], T[0][2]];
@@ -1277,13 +1311,46 @@ function motifSolids(loops, B, za, zb) {
   }
   return out;
 }
+/* the profiles of a motif: from a sketch as the sketch has them; from a file (SVG) by the even-odd rule, as the drawing
+   shows them (a hole in a letter stays a hole) */
+function motifRegions(sk, f) {
+  const regs = regions(sk);
+  return f.ents ? regs.filter(r => r.depth % 2 === 0) : regs;
+}
+/* outlines that overlap one another (common in SVG drawings: a stroke over a fill, letters touching) are united once,
+   so the motif can be built straight in (texMotifFast) instead of by booleans for every copy. Each group of overlapping
+   profiles is extruded 1 mm, united (pairwise, as a tree) and the outline of its top face read back. Returns closed loops. */
+function unionOutlines(loops) {
+  const regs = regions({ ents: loops.map(pts => ({ t: 'poly', pts, closed: true })) }).map(r => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of r.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    return { pts: KK.area2D(r.pts) > 0 ? r.pts : r.pts.slice().reverse(), holes: r.holes.map(h => (KK.area2D(h.pts) < 0 ? h.pts : h.pts.slice().reverse())), bb: [x0, y0, x1, y1] };
+  });
+  const par = regs.map((_, i) => i), find = i => (par[i] === i ? i : (par[i] = find(par[i])));
+  const ord = regs.map((_, i) => i).sort((a, b) => regs[a].bb[0] - regs[b].bb[0]);
+  for (let x = 0; x < ord.length; x++) for (let y = x + 1; y < ord.length; y++) {
+    const A = regs[ord[x]], B = regs[ord[y]]; if (B.bb[0] > A.bb[2]) break;
+    if (find(ord[x]) !== find(ord[y]) && regionsOverlap(A, B)) par[find(ord[y])] = find(ord[x]);
+  }
+  const groups = new Map(); regs.forEach((r, i) => { const g = find(i); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+  const out = [], Bz = { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] };
+  let merged = 0;
+  for (const g of groups.values()) {
+    if (g.length === 1) { out.push(g[0].pts, ...g[0].holes); continue; }
+    let solids = g.map(r => KK.extrudeProfiles([{ t: 'poly', pts: r.pts }, ...r.holes.map(h => ({ t: 'poly', pts: h }))], Bz, 0, 1));
+    while (solids.length > 1) { const nx = []; for (let i = 0; i < solids.length; i += 2) nx.push(i + 1 < solids.length ? KK.boolean(solids[i], solids[i + 1], 'union') : solids[i]); solids = nx; }
+    const P = KK.clean(solids[0]), top = []; P.forEach((p, i) => { if (p.n[2] > 0.999 && Math.abs(p.w - 1) < 1e-6) top.push(i); });
+    for (const L of KK.faceLoops(P, top)) out.push(L.map(q => [q[0], q[1]]));
+    merged += g.length;
+  }
+  return { loops: out, merged };
+}
 /* a sketch or an imported SVG / DXF laid onto the surface (scaled to a width, turned round the axis, repeated round and in
    rows): built flat as a slab the size of the motifs' range with the motifs joined to it (or cut into it), cut off at the
    seam (copies reach across it), and its top kept */
 function texMotif(f, sketches) {
   const sk = f.ents ? { ents: f.ents } : sketches.get(f.sketch);
   if (!sk) throw new Error('Vyberte skicu s uzavřeným profilem');
-  const regs = regions(sk); if (!regs.length) throw new Error('Skica nemá žádný uzavřený profil');
+  const regs = motifRegions(sk, f); if (!regs.length) throw new Error('Skica nemá žádný uzavřený profil');
   const R = Number(f.r), C = 2 * Math.PI * R, L = Number(f.len), cut = f.op === 'cut', h = Math.max(0.1, Number(f.height) || 0.8);
   const xs = regs.flatMap(r => r.pts.map(q => q[0])), ys = regs.flatMap(r => r.pts.map(q => q[1]));
   const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys), w0 = bx1 - bx0 || 1;
@@ -1385,7 +1452,7 @@ function texPlaneTool(polys, f, sketches, preview) {
   if (f.mode === 'motif') {
     const sk = f.ents ? { ents: f.ents } : sketches.get(f.sketch);
     if (!sk) throw new Error('Vyberte skicu s uzavřeným profilem');
-    const regs = regions(sk); if (!regs.length) throw new Error('Skica nemá žádný uzavřený profil');
+    const regs = motifRegions(sk, f); if (!regs.length) throw new Error('Skica nemá žádný uzavřený profil');
     const xs = regs.flatMap(r => r.pts.map(q => q[0])), ys = regs.flatMap(r => r.pts.map(q => q[1]));
     const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys), w0 = bx1 - bx0 || 1;
     const k = Number(f.width) > 0 ? Number(f.width) / w0 : 1, cols = Math.max(1, Math.min(200, Math.round(Number(f.rep) || 1))), rows = Math.max(1, Math.min(200, Math.round(Number(f.rows) || 1)));
@@ -1432,7 +1499,7 @@ function texPlaneTool(polys, f, sketches, preview) {
    another: the face is replaced by itself with the motifs as holes, plus their walls and tops (or recesses) */
 function texPlaneMotifFast(polys, f, sketches) {
   const sk = f.ents ? { ents: f.ents } : sketches.get(f.sketch); if (!sk) return null;
-  const regs = regions(sk); if (!regs.length) return null;
+  const regs = motifRegions(sk, f); if (!regs.length) return null;
   const P = texPlaneFace(polys, { ...f, margin: 0 }), Pm = Number(f.margin) > 0 ? texPlaneFace(polys, f) : P;
   const cut = f.op === 'cut', h = Math.max(0.1, Number(f.height) || 0.8);
   const xs = regs.flatMap(r => r.pts.map(q => q[0])), ys = regs.flatMap(r => r.pts.map(q => q[1]));
@@ -1481,10 +1548,87 @@ function texPlaneMotifFast(polys, f, sketches) {
   const add = KK.transform(tris.map(t => KK.mkPoly(t)).filter(Boolean), m);
   return KK.fixOrientation(KK.weldT(kept.concat(add))); /* welding only: merging the big holed face again would be slow */
 }
+/* a pattern of cells on a flat face, built straight in: the face is replaced by itself with the cells' footprints as holes,
+   plus the cells' walls and tops (raised) or recesses (sunk). No boolean, so it stays quick however many cells. */
+function texPlaneCellsFast(polys, f, preview) {
+  const P0 = texPlaneFace(polys, { ...f, margin: 0 }), P = Number(f.margin) > 0 ? texPlaneFace(polys, f) : P0;
+  const cut = f.op === 'cut', h = Math.max(0.1, Number(f.height) || 0.8), g = Math.max(0.2, Number(f.gap) || 0);
+  const rr = cut ? 0 : Math.max(0, Math.min(1, (f.round === undefined || f.round === '' ? 0 : Number(f.round)) / 100)) * h, K = rr > 0.05 ? 3 : 0;
+  const cells = texCellsTurned(f, P.x0, P.x1, P.y0, P.y1);
+  if (cells.length > 6000) throw new Error('Vzor by měl příliš mnoho buněk; zvětšete jejich velikost');
+  const inside = q => KK.inPoly2D(q, P.outer) && !P.holes.some(hh => KK.inPoly2D(q, hh));
+  const nr = (x, y) => Math.abs(x - y) < 1e-6;
+  const tris = [], holes = [];
+  const lvD = cut ? [[0, 0], [0, -h]] : [[0, 0], [0, h - rr]];
+  if (!cut) for (let k = 1; k <= K; k++) { const t = k / K * Math.PI / 2; lvD.push([rr * (1 - Math.cos(t)), h - rr + rr * Math.sin(t)]); }
+  const bbOf = L => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const q of L) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } return [x0, y0, x1, y1]; };
+  const hb = P.holes.map(bbOf), hc = P.holes.map(H => H.reduce((t, q) => [t[0] + q[0] / H.length, t[1] + q[1] / H.length], [0, 0]));
+  const meet = (A, B) => A[0] <= B[2] && B[0] <= A[2] && A[1] <= B[3] && B[1] <= A[3];
+  /* a cell crossing the face's outline (or one of its holes) is cut by straight lines just inside it: by the outline's
+     edges it crosses, and by a line clear of the hole on the cell's side. The piece stays convex, so it is built like the
+     whole cells (0.05 mm short of the edge); slivers are left out. */
+  const trim = F => {
+    let G = F; const B = bbOf(F), Bx = [B[0] - 0.1, B[1] - 0.1, B[2] + 0.1, B[3] + 0.1];
+    const O = P.outer;
+    for (let i = 0; i < O.length && G.length >= 3; i++) {
+      const a = O[i], b = O[(i + 1) % O.length]; if (!meet(Bx, [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])])) continue;
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1e-9) continue;
+      G = halfClip(G, a, [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], 0.05);
+    }
+    P.holes.forEach((H, k) => {
+      if (G.length < 3 || !meet(Bx, hb[k])) return;
+      const c0 = hc[k], gc = G.reduce((t, q) => [t[0] + q[0] / G.length, t[1] + q[1] / G.length], [0, 0]);
+      let d = [gc[0] - c0[0], gc[1] - c0[1]]; const dl = Math.hypot(d[0], d[1]) || 1; d = [d[0] / dl, d[1] / dl];
+      let sup = -Infinity; for (const q of H) sup = Math.max(sup, (q[0] - c0[0]) * d[0] + (q[1] - c0[1]) * d[1]);
+      G = halfClip(G, c0, d, sup + Math.max(0.05, g / 2));
+    });
+    if (G.length < 3) return null;
+    const ar = Math.abs(KK.area2D(G)); let per = 0; for (let i = 0; i < G.length; i++) per += Math.hypot(G[(i + 1) % G.length][0] - G[i][0], G[(i + 1) % G.length][1] - G[i][1]);
+    const a0 = Math.max(1, Number(f.size) || 6); /* no slivers: a fifth of the cell at least, and a mean width of a quarter cell (up to 0.8 mm) */
+    return ar > 0.2 * Math.abs(KK.area2D(F)) && 2 * ar / per >= Math.min(0.25 * a0, 0.8) && G.every(inside) ? G : null;
+  };
+  for (let Q of cells) {
+    if (KK.area2D(Q) < 0) { const d = Q.dot; Q = Q.slice().reverse(); Q.dot = d; }
+    const onEnd = (A, B, d) => (f.whole !== true && ((nr(A[1], P.y0) && nr(B[1], P.y0)) || (nr(A[1], P.y1) && nr(B[1], P.y1)) || (nr(A[0], P.x0) && nr(B[0], P.x0)) || (nr(A[0], P.x1) && nr(B[0], P.x1))) ? 0 : d);
+    let F = Q.dot ? (KK.area2D(Q.dot) < 0 ? Q.dot.slice().reverse() : Q.dot) : insetConvex(Q, g / 2, onEnd); if (!F) continue;
+    const whole = F.every(inside) && !P.holes.some(hh => hh.some(q => KK.inPoly2D(q, F)));
+    if (!whole) { if (f.whole === true && f.pattern !== 'pebbles') continue; F = trim(F); if (!F) continue; }
+    const R0 = cellRings(F, lvD, 12); if (!R0) continue;
+    const ring = R0.rings[0];
+    holes.push(ring.map(q => [q[0], q[1]]).reverse());
+    const { rings, gc } = R0, NA = ring.length;
+    for (let i = 0; i < rings.length - 1; i++) { const A = rings[i], B = rings[i + 1]; for (let j = 0; j < NA; j++) { const k = (j + 1) % NA; tris.push([A[j], A[k], B[k]], [A[j], B[k], B[j]]); } }
+    const T = rings[rings.length - 1], ct = [gc[0], gc[1], T[0][2]];
+    for (let j = 0; j < NA; j++) tris.push([ct, T[j], T[(j + 1) % NA]]);
+  }
+  if (!holes.length) throw new Error('Na plochu se nevešlo nic ze vzoru');
+  if (preview) { /* the preview: just the cells (with their footprints closed), placed on the face */
+    const m0 = [P0.u[0], P0.u[1], P0.u[2], 0, P0.v[0], P0.v[1], P0.v[2], 0, P0.n[0], P0.n[1], P0.n[2], 0, P0.o[0], P0.o[1], P0.o[2], 1];
+    for (const H of holes) for (let i = 1; i + 1 < H.length; i++) tris.push([[H[0][0], H[0][1], 0], [H[i][0], H[i][1], 0], [H[i + 1][0], H[i + 1][1], 0]]);
+    return KK.transform(tris.map(t => KK.mkPoly(t)).filter(Boolean), m0);
+  }
+  /* the floor: the face with the cells as holes (earcut) */
+  const ccw = L => (KK.area2D(L) < 0 ? L.slice().reverse() : L), cw = L => (KK.area2D(L) > 0 ? L.slice().reverse() : L);
+  const flat = [], hi = [], pts = [];
+  for (const q of ccw(P0.outer)) { flat.push(q[0], q[1]); pts.push(q); }
+  for (const H of P0.holes.map(cw).concat(holes)) { hi.push(pts.length); for (const q of H) { flat.push(q[0], q[1]); pts.push(q); } }
+  const ix = earcut(flat, hi.length ? hi : null, 2);
+  for (let i = 0; i < ix.length; i += 3) {
+    const a = pts[ix[i]], b = pts[ix[i + 1]], c = pts[ix[i + 2]], A = [a[0], a[1], 0], Bq = [b[0], b[1], 0], Cq = [c[0], c[1], 0];
+    tris.push((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0 ? [A, Bq, Cq] : [A, Cq, Bq]);
+  }
+  const g0 = KK.planarFace(polys, P0.n, Number(f.w), f.p.map(Number)), drop = new Set(g0), kept = polys.filter((p, i) => !drop.has(i));
+  const m = [P0.u[0], P0.u[1], P0.u[2], 0, P0.v[0], P0.v[1], P0.v[2], 0, P0.n[0], P0.n[1], P0.n[2], 0, P0.o[0], P0.o[1], P0.o[2], 1];
+  return sealCracks(KK.fixOrientation(KK.weldT(kept.concat(KK.transform(tris.map(t => KK.mkPoly(t)).filter(Boolean), m)))));
+}
 /* the result on the body: a motif is joined to / cut from it; a pattern of cells comes as a band (for sunk cells the body
    first loses a ring as deep as the band reaches, which the band then fills again) */
 function textureApply(polys, f, sketches) {
-  if (f.kind === 'plane') { const r = f.mode === 'motif' ? texPlaneMotifFast(polys, f, sketches) : null; return r || KK.boolean(polys, texPlaneTool(polys, f, sketches), f.op === 'cut' ? 'subtract' : 'union'); }
+  if (f.kind === 'plane') {
+    if (f.mode !== 'motif') return texPlaneCellsFast(polys, f);
+    const r = texPlaneMotifFast(polys, f, sketches);
+    return r ? sealCracks(r) : sealCracks(KK.boolean(polys, texPlaneTool(polys, f, sketches), f.op === 'cut' ? 'subtract' : 'union'));
+  }
   if (!(Number(f.r) > 0) || !f.ax || !f.c) throw new Error('Vyberte válcovou plochu');
   /* a pattern of cells (or a motif) replaces the face between the two heights: the body's faces of that cylinder are cut at both
      heights and dropped in between, the patterned surface goes in their place and a narrow ring at each end (the 0.06 mm
@@ -1535,11 +1679,11 @@ function textureApply(polys, f, sketches) {
   }
   const all = kept.concat(top, extra.filter(Boolean));
   /* a light clean for big patterns (welding is all they need; merging faces gains nothing on a curve) */
-  return KK.fixOrientation(all.length > 150000 ? KK.weldT(all) : KK.clean(all));
+  return sealCracks(KK.fixOrientation(KK.weldT(all)));
 }
 /* what the preview shows: the motif or the band */
 function textureTool(f, sketches, polys) {
-  if (f.kind === 'plane') return texPlaneTool(polys, f, sketches, true);
+  if (f.kind === 'plane') return f.mode === 'motif' ? texPlaneTool(polys, f, sketches, true) : texPlaneCellsFast(polys, f, true);
   if (!(Number(f.r) > 0) || !f.ax || !f.c) throw new Error('Vyberte válcovou plochu');
   return texWrap(f.mode === 'motif' ? texMotif(f, sketches).top : texBand(f).top, f, true);
 }
@@ -3257,24 +3401,27 @@ function textCylFrame(f) {
 }
 /* close the hairline cracks a boolean can leave where many small faces cross the body's own edges (a text on a faceted
    cylinder): every chain of unmatched edges that closes into a loop thinner than 0.01 mm gets a fill */
-function sealCracks(P0) {
-  /* first drop spikes (a corner that goes out and straight back: …X, Y, X…) */
-  const P = [];
+function sealCracks(P0, rounds = 3) {
+  /* first drop spikes (a corner that goes out and straight back: …X, Y, X…); every corner's key is worked out once */
+  const P = [], K = [];
   for (const p of P0) {
-    let v = p.v.filter((q, i) => KK.qk(q) !== KK.qk(p.v[(i + 1) % p.v.length])), ch = v.length !== p.v.length, again = true;
-    while (again && v.length >= 3) {
+    let ks = p.v.map(KK.qk), v = p.v, ch = false;
+    for (let again = true; again && v.length >= 3;) {
       again = false;
       for (let i = 0; i < v.length; i++) {
-        const a = v[(i + v.length - 1) % v.length], c = v[(i + 1) % v.length];
-        if (KK.qk(a) === KK.qk(c)) { v = v.filter((_, k) => k !== i && k !== (i + 1) % v.length); again = ch = true; break; }
+        const j = (i + 1) % v.length;
+        if (ks[i] === ks[j]) { v = v.filter((_, k) => k !== j); ks = ks.filter((_, k) => k !== j); again = ch = true; break; }
+        const a = (i + v.length - 1) % v.length;
+        if (ks[a] === ks[j] && v.length > 3) { v = v.filter((_, k) => k !== i && k !== j); ks = ks.filter((_, k) => k !== i && k !== j); again = ch = true; break; }
       }
     }
-    if (!ch) P.push(p); else if (v.length >= 3) P.push({ v, n: p.n, w: p.w });
+    if (v.length < 3) continue;
+    P.push(ch ? { v, n: p.n, w: p.w } : p); K.push(ks);
   }
   const dir = new Map(), pt = new Map();
-  for (const p of P) for (let i = 0; i < p.v.length; i++) {
-    const a = KK.qk(p.v[i]), b = KK.qk(p.v[(i + 1) % p.v.length]); if (a === b) continue;
-    pt.set(a, p.v[i]); const k = a + '>' + b; dir.set(k, (dir.get(k) || 0) + 1);
+  for (let pi = 0; pi < P.length; pi++) {
+    const v = P[pi].v, ks = K[pi];
+    for (let i = 0; i < v.length; i++) { const a = ks[i], b = ks[(i + 1) % v.length]; pt.set(a, v[i]); const k = a + '>' + b; dir.set(k, (dir.get(k) || 0) + 1); }
   }
   const next = new Map(); let open = 0;
   for (const [k, n] of dir) {
@@ -3316,7 +3463,8 @@ function sealCracks(P0) {
       return hit ? { v, n: p.n, w: p.w } : p;
     });
   }
-  return add.length ? out.concat(add) : out;
+  const res = add.length ? out.concat(add) : out;
+  return rounds > 1 ? sealCracks(res, rounds - 1) : res;
 }
 function toolForText(f) {
   if (!String(f.s || '').trim()) throw new Error('Napište text');
@@ -4657,7 +4805,7 @@ function step(state, f) {
       if (!tools.length) throw new Error('Vyberte nástrojová tělesa');
       let acc = t.polys;
       for (const tl of tools) acc = KK.boolean(acc, tl.polys, f.op === 'cut' ? 'subtract' : f.op === 'intersect' ? 'intersect' : 'union');
-      acc = sealCracks(sealCracks(sealCracks(acc)));
+      acc = sealCracks(acc);
       /* Jako nové těleso: the result is added as a body of its own and the target and the tools all stay as they were */
       /* Rozdělit na samostatné díly: each separate piece of the result (e.g. the two segments left by a joint cutter) becomes a
          body of its own; the first (largest) keeps the target's place unless the result is a new body */
@@ -4706,7 +4854,7 @@ function step(state, f) {
     case 'text3d': {
       const before = new Map(bodies.map(b => [b.id, b.polys]));
       out = applyTool(bodies, f, toolForText(f), polys => ({ id: f.id, name: 'Text ' + (++n), polys, from: f.id }));
-      if (f.op === 'join' || f.op === 'cut') out = out.map(b => (before.has(b.id) && before.get(b.id) !== b.polys ? { ...b, polys: sealCracks(sealCracks(sealCracks(b.polys))) } : b));
+      if (f.op === 'join' || f.op === 'cut') out = out.map(b => (before.has(b.id) && before.get(b.id) !== b.polys ? { ...b, polys: sealCracks(b.polys) } : b));
       break;
     }
     case 'shell': {
@@ -4948,7 +5096,7 @@ function makeRebuilder() {
   };
 }
 
-return { textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
+return { unionOutlines, texCellsCyl, textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
 })();
 
 

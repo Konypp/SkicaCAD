@@ -6900,7 +6900,42 @@ const TOL_BOLT = 0.15, TOL_NUT = 0.35;
 const threadLabel = (d, p) => `M${fmtc(d, 1)} × ${fmtc(p, 2)}`;
 /* Textura povrchu: a pattern (pebbles, honeycomb, knurling…) or a motif of one's own (a sketch, an SVG / DXF) on a
    cylindrical face */
-const TEX_PAT_LABELS = [['pebbles', 'Kamínky'], ['hex', 'Plástev'], ['diamond', 'Kosočtverce (vroubkování)'], ['triangles', 'Trojúhelníky'], ['bricks', 'Cihly'], ['squares', 'Čtverce'], ['dots', 'Puntíky'], ['ribs', 'Žebrování']];
+/* an SVG made into a texture motif: closed outlines only, in mm, centred; curves thinned to 0.1 % of the motif's size
+   (at most 6000 corners in all, a big drawing is thinned more), specks and repeated outlines dropped. Whatever the
+   drawing's own size, the motif is then scaled to Šířka motivu. */
+function svgMotif(text) {
+  const r = Importers.parseSVG(text), k = r.scale || 1, loops = [];
+  for (const e of r.ents) {
+    if (e.t === 'circle' && e.r > 0) { const n = 48, pts = []; for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; pts.push([(e.x + e.r * Math.cos(a)) * k, (e.y + e.r * Math.sin(a)) * k]); } loops.push(pts); }
+    else if (e.t === 'poly' && e.closed && e.pts.length >= 3) loops.push(e.pts.map(q => [q[0] * k, q[1] * k]));
+  }
+  if (!loops.length) throw new Error('V SVG nejsou žádné uzavřené tvary (motiv potřebuje vyplněné obrysy, ne jen čáry).');
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const L of loops) for (const q of L) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+  const W = x1 - x0, H = y1 - y0, D = Math.max(W, H) || 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  /* specks (smaller than 1/2000 of the drawing's area) go */
+  let L2 = loops.map(L => L.map(q => [q[0] - cx, q[1] - cy])).filter(L => Math.abs(K.area2D(L)) > W * H * 5e-7);
+  const seen = new Set(); L2 = L2.filter(L => { const key = [Math.round(K.area2D(L) / (D * D) * 1e6), ...L[0].map(x => Math.round(x / D * 1e4))].join(','); if (seen.has(key)) return false; seen.add(key); return true; });
+  const thin = (L, tol) => { /* Douglas–Peucker on a closed loop, split at its two farthest points */
+    if (L.length <= 6) return L;
+    let far = 0, fd = -1; for (let i = 1; i < L.length; i++) { const d = (L[i][0] - L[0][0]) ** 2 + (L[i][1] - L[0][1]) ** 2; if (d > fd) { fd = d; far = i; } }
+    const dp = A => { const keep = new Uint8Array(A.length); keep[0] = keep[A.length - 1] = 1; const st = [[0, A.length - 1]];
+      while (st.length) { const [a, b] = st.pop(); const P = A[a], Q = A[b], dx = Q[0] - P[0], dy = Q[1] - P[1], l = Math.hypot(dx, dy) || 1e-12; let bi = -1, bd = tol;
+        for (let i = a + 1; i < b; i++) { const d = Math.abs((A[i][0] - P[0]) * dy - (A[i][1] - P[1]) * dx) / l; if (d > bd) { bd = d; bi = i; } }
+        if (bi >= 0) { keep[bi] = 1; st.push([a, bi], [bi, b]); } }
+      return A.filter((_, i) => keep[i]); };
+    const A = dp(L.slice(0, far + 1)), B = dp(L.slice(far).concat([L[0]]));
+    const out = A.concat(B.slice(1, -1));
+    return out.length >= 3 && Math.abs(K.area2D(out)) > 0 ? out : L;
+  };
+  let tol = D * 0.001, out;
+  for (let it = 0; it < 12; it++) { out = L2.map(L => thin(L, tol)); if (out.reduce((t, L) => t + L.length, 0) <= 6000) break; tol *= 1.6; }
+  /* shapes lying over one another are united now, once (then every copy of the motif is built quickly) */
+  const rd = x => Math.round(x * 1e4) / 1e4, U = Engine.unionOutlines(out.map(L => L.map(q => [rd(q[0]), rd(q[1])])));
+  out = U.loops.map(L => L.map(q => [rd(q[0]), rd(q[1])])).filter(L => L.length >= 3 && Math.abs(K.area2D(L)) > 1e-9);
+  return { ents: out.map(L => ({ t: 'poly', pts: L, closed: true })), w: W, h: H, n: out.length, merged: U.merged, pts: out.reduce((t, L) => t + L.length, 0) };
+}
+const TEX_PAT_LABELS = [['pebbles', 'Kamínky'], ['hex', 'Plástev'], ['diamond', 'Kosočtverce (vroubkování)'], ['triangles', 'Trojúhelníky'], ['bricks', 'Cihly'], ['squares', 'Čtverce'], ['dots', 'Puntíky'], ['ribs', 'Žebrování'], ['chevron', 'Cikcak (šipky)'], ['basket', 'Pletení (košík)'], ['octagons', 'Osmiúhelníky']];
 function startTexture(editIndex, f) {
   const sks = () => Array.from(cur.sketches.values()).filter(x => Engine.regions(x).length);
   const v0 = f ? { ...f } : { mode: 'cells', pattern: 'pebbles', op: 'raise', size: 6, gap: 0.8, height: 1, round: 0, rand: 60, seed: 1, z0: 0, z1: '', width: 20, rep: 6, rows: 1, rowGap: 3, stagger: false, angle: 0, zc: '', rot: 0 };
@@ -6913,9 +6948,10 @@ function startTexture(editIndex, f) {
       openDialog({
         title: 'Textura povrchu', icon: 'texture',
         fields: [{ k: 'sel', id: 'face', label: 'Plocha' },
-          { k: 'seg', id: 'mode', label: 'Vzor', options: [['cells', 'Hotový vzor'], ['motif', 'Vlastní (skica)']], value: v.mode === 'motif' ? 'motif' : 'cells' },
+          { k: 'seg', id: 'mode', label: 'Vzor', options: [['cells', 'Hotový vzor'], ['motif', 'Vlastní motiv']], value: v.mode === 'motif' ? 'motif' : 'cells' },
           { k: 'opt', id: 'pattern', label: 'Druh', options: TEX_PAT_LABELS, value: v.pattern || 'pebbles' },
           { k: 'opt', id: 'sketch', label: 'Skica', options: skOpts.length ? skOpts : [['', '(žádná skica s profilem)']], value: v.sketch || (skOpts[0] ? skOpts[0][0] : '') },
+          { k: 'btns', id: 'svg', label: '', options: [['load', 'Načíst motiv ze SVG…'], ['sketch', 'Použít skicu']] },
           { k: 'seg', id: 'op', label: 'Provedení', options: [['raise', 'Vystouplý'], ['cut', 'Vyrytý']], value: v.op === 'cut' ? 'cut' : 'raise' },
           { k: 'num', id: 'size', label: 'Velikost buňky', value: v.size }, { k: 'num', id: 'gap', label: 'Spára', value: v.gap },
           { k: 'num', id: 'rot', label: 'Natočení vzoru', unit: '°', value: v.rot || 0 },
@@ -6938,11 +6974,29 @@ function startTexture(editIndex, f) {
           else if (typeof g === 'number' && isFinite(g)) v[id] = g;
           this.update();
         },
-        onBtn: id => {
+        onBtn: (id, bv) => {
           if (id === 'seedb') { v.seed = (v.seed || 1) + 1; this.update(); }
           else if (id === 'fitw') { this.fitWidth(true); this.update(); }
+          else if (id === 'svg') {
+            if (bv === 'sketch') { delete v.ents; delete v.entsName; if (!v.sketch && dlg.get('sketch')) v.sketch = dlg.get('sketch'); this.update(); return; }
+            const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.svg,image/svg+xml';
+            inp.addEventListener('change', async () => {
+              const file = inp.files && inp.files[0]; if (!file) return;
+              try { this.loadSvg(await file.text(), file.name); } catch (e) { toast(e.message); }
+            });
+            inp.click();
+          }
         }
       });
+      this.update();
+    },
+    /* a motif from an SVG file: thinned and centred (svgMotif), sized to fit the face, kept in the step itself */
+    loadSvg(text, name) {
+      const m = svgMotif(text), v = this.v;
+      v.mode = 'motif'; dlg.set('mode', 'motif'); v.ents = m.ents; v.entsName = name; this.svgInfo = m;
+      /* the drawing's own size is often far too big (a logo of hundreds of mm): the width starts at what fits */
+      if (!(v.width > 0) || v.width > m.w) v.width = Math.round(m.w * 10) / 10;
+      this.fitWidth(false); dlg.set('width', v.width);
       this.update();
     },
     /* the widest the motif can be: round a cylinder (with the repeats and a little room between them), or across a flat face */
@@ -6974,12 +7028,14 @@ function startTexture(editIndex, f) {
       dlg.show('round', !motif && v.op !== 'cut');
       for (const k of ['sketch', 'width', 'fitw', 'rep', 'rows', 'angle', 'zc']) dlg.show(k, motif);
       dlg.show('rowGap', motif && (v.rows > 1 || (plane && v.rep > 1))); dlg.show('stagger', motif && v.rows > 1); dlg.show('zc', motif && !plane);
-      dlg.show('sketch', motif && !v.ents);
+      dlg.show('sketch', motif && !v.ents); dlg.show('svg', motif);
+      $$('#dialog [data-btn="svg"]').forEach(b => { if (b.dataset.v === 'sketch') b.hidden = !v.ents || !sks().length; });
       setPrompt(fc ? 'Klepnutím na jinou plochu výběr změníte.' : 'Klepněte na vnější válcovou plochu (plášť válce, nádoby…) nebo na rovnou plochu tělesa');
       clearTimeout(this.timer); clearGroup(G.preview); this.tool = null;
       if (!fc) { dlg.set('n', 'Vyberte válcovou nebo rovnou plochu.'); dlg.okEnabled(false); requestRender(); return; }
       if (motif && !v.ents && !v.sketch) { dlg.set('n', '!Vyberte skicu s uzavřeným profilem.'); dlg.okEnabled(false); requestRender(); return; }
-      dlg.set('n', (motif && v.ents ? `Motiv ze souboru ${v.entsName || ''}. ` : '') + 'Počítám náhled…'); dlg.okEnabled(false);
+      const svgNote = motif && v.ents ? `Motiv ze souboru ${v.entsName || ''}` + (this.svgInfo ? ` (${this.svgInfo.n} ${this.svgInfo.n === 1 ? 'tvar' : this.svgInfo.n < 5 ? 'tvary' : 'tvarů'}, ${fmtc(this.svgInfo.w, 1)} × ${fmtc(this.svgInfo.h, 1)} mm v souboru)` : '') + '. ' : '';
+      dlg.set('n', svgNote + 'Počítám náhled…'); dlg.okEnabled(false);
       this.timer = setTimeout(() => {
         if (cmd !== this) return;
         try {
@@ -6987,7 +7043,7 @@ function startTexture(editIndex, f) {
           this.tool = Engine.textureTool(this.feature(), cur.sketches, bp);
           clearGroup(G.preview); G.preview.add(previewMesh(this.tool, v.op === 'cut' ? 'cut' : 'new'));
           const C = Math.PI * 2 * (fc.r || 0);
-          dlg.set('n', (motif && v.ents ? `Motiv ze souboru ${v.entsName || ''}. ` : '') + (plane ? (motif ? 'Motivy jsou rozmístěné kolem středu plochy a oříznuté jejím obrysem.' : 'Vzor pokryje celou plochu a ořízne se jejím obrysem.') : `Obvod plochy ${fmtc(C, 1)} mm. ` + (motif ? 'Motiv se navine na plášť.' : (() => { const Lt = Number(v.rot) ? Engine.texCylLattice(this.feature(), C) : null; return (Lt ? (Lt.ring ? 'Žebra vedou dokola jako prstence. ' : `Skutečné natočení ${fmtc(Lt.deg, 1)}° (doladěno, aby vzor dokola navazoval). `) : '') + 'Vzor se navine na plášť bez švu; spáry stojí 0,06 mm nad plochou.'; })())));
+          dlg.set('n', svgNote + (plane ? (motif ? 'Motivy jsou rozmístěné kolem středu plochy a oříznuté jejím obrysem.' : 'Vzor pokryje celou plochu a ořízne se jejím obrysem.') : `Obvod plochy ${fmtc(C, 1)} mm. ` + (motif ? 'Motiv se navine na plášť.' : (() => { const Lt = Number(v.rot) ? Engine.texCylLattice(this.feature(), C) : null; return (Lt ? (Lt.ring ? 'Žebra vedou dokola jako prstence. ' : `Skutečné natočení ${fmtc(Lt.deg, 1)}° (doladěno, aby vzor dokola navazoval). `) : '') + 'Vzor se navine na plášť bez švu; spáry stojí 0,06 mm nad plochou.'; })())));
           dlg.okEnabled(true);
         } catch (e) { dlg.set('n', '!' + e.message); }
         requestRender();
