@@ -1,5 +1,10 @@
 # Changelog
 
+## Beta 2.90
+
+- **Šroub s plnou válcovou hlavou**: Součásti › Šroub › Hlava nabízí novou volbu **Válcová plná (bez drážky)** – válcová hlava bez imbusu, drážky i kříže, rozměry jako válcová hlava s imbusem (ISO 4762: Ø dk, výška = průměr závitu; M3: Ø 5,5 × 3 mm, M6: Ø 10 × 6 mm). Dobře se tiskne – stojí na rovné ploše hlavy.
+- Šrouby a matice se závitem: síť se po vyříznutí závitu dočistí (vlasové trhliny u závitu se zacelí).
+
 ## Beta 2.89
 
 - **Textura, motiv ze SVG**: po načtení souboru začíná motiv jako jeden kus – **jedna řada a jeden sloupec** (na válci jednou dokola). Počty pak můžete zvýšit.

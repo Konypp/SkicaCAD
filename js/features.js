@@ -2519,9 +2519,10 @@ function toolForFastener(f) {
   if (f.type === 'bolt') {
     const L = Number(f.len); if (!(L >= 2 * P && L <= 500)) throw new Error('Délka šroubu musí být ' + (2 * P) + ' až 500 mm');
     const de = d - tol, r = de / 2, socket = f.head === 'socket', slotted = f.head === 'slotted', phil = f.head === 'phillips', hexSlot = f.head === 'hexslot', hexCross = f.head === 'hexcross';
-    const SH = SLOT_HEADS[d], PH = PAN_HEADS[d];
-    const hk = socket ? d : slotted ? SH[1] : phil ? PH[1] : k;
-    const head = socket ? cylAlong([0, 0, 0], [0, 0, 1], dk / 2, hk) : slotted ? cylAlong([0, 0, 0], [0, 0, 1], SH[0] / 2, hk) : phil ? cylAlong([0, 0, 0], [0, 0, 1], PH[0] / 2, hk) : hexPrism(s, 0, hk);
+    /* plain: a solid cylindrical head without any drive, the size of the socket head (ISO 4762: Ø dk, height d) */
+    const SH = SLOT_HEADS[d], PH = PAN_HEADS[d], plain = f.head === 'plain';
+    const hk = socket || plain ? d : slotted ? SH[1] : phil ? PH[1] : k;
+    const head = socket || plain ? cylAlong([0, 0, 0], [0, 0, 1], dk / 2, hk) : slotted ? cylAlong([0, 0, 0], [0, 0, 1], SH[0] / 2, hk) : phil ? cylAlong([0, 0, 0], [0, 0, 1], PH[0] / 2, hk) : hexPrism(s, 0, hk);
     polys = KK.boolean(head, cylAlong([0, 0, hk - 0.02], [0, 0, 1], r, L + 0.02), 'union');
     /* the driving recess is in the face the bolt stands on (z = 0) */
     const slotBox = (w, l, depth, rot) => { const b = KK.translate(KK.primitive('box', { w: l, d: w, h: depth + 0.5 }), [0, 0, (depth - 0.5) / 2]); return rot ? KK.transform(b, [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) : b; };
@@ -2567,7 +2568,7 @@ function toolForFastener(f) {
     }
   }
   const pos = f.pos || [0, 0, 0];
-  return KK.translate(polys, pos);
+  return KK.translate(sealCracks(polys), pos); /* the thread's hairline cracks closed */
 }
 function toolForPrimitive(f) {
   const p = {}; for (const k in f.p) p[k] = Math.max(k === 'rt' ? 0 : 0.01, Number(f.p[k]) || 0); /* a cone's top radius may be 0 (pointed cone) */

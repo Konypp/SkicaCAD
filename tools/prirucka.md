@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 2.89, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 2.90, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -152,7 +152,7 @@ Všechny spojovací prvky mají rozměry podle norem ISO pro velikosti M2 až M2
 
 | Příkaz | Volby |
 | --- | --- |
-| Šroub | délka dříku; hlava šestihranná (ISO 4017), válcová s imbusem (ISO 4762), s drážkou (ISO 1207), půlkulatá s křížem (ISO 7045) nebo šestihranná s drážkou či křížem; modelovat závit, zkosená špička, zápich pod hlavou, délka závitu |
+| Šroub | délka dříku; hlava šestihranná (ISO 4017), válcová s imbusem (ISO 4762), s drážkou (ISO 1207), půlkulatá s křížem (ISO 7045), válcová plná bez drážky (rozměry válcové hlavy s imbusem, ISO 4762) nebo šestihranná s drážkou či křížem; modelovat závit, zkosená špička, zápich pod hlavou, délka závitu |
 | Matice | výška normální (ISO 4032) nebo nízká (ISO 4035, asi poloviční); modelovat závit, zkosený náběh z obou stran |
 
 Šroub i matici umístíte klepnutím do pohledu, manipulátorem nebo zadáním polohy.
