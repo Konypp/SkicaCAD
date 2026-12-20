@@ -7130,10 +7130,22 @@ function startThread(editIndex, f) {
     },
     setFace(bodyId, cyl) {
       this.body = bodyId; this.face = { c: cyl.c, ax: cyl.ax, r: cyl.r, len: cyl.len, internal: cyl.internal };
-      const s = Engine.suggestThread(cyl.r, cyl.internal); this.size = s.d; this.pitch = s.p;
-      dlg.set('size', String(s.d)); dlg.set('pitch', s.p);
       /* default clearance by kind: a hole (nut side) needs more than a pin (bolt side) */
       if (!this.tolSet) { this.tol = cyl.internal ? TOL_NUT : TOL_BOLT; dlg.set('tol', this.tol); }
+      /* how thick the material behind the face is (a tube's wall): the thinnest of 12 directions round, at three heights */
+      const b = bodyById(bodyId); this.wall = null;
+      if (b) {
+        const ax = K.vnorm(cyl.ax), e0 = K.vnorm(Math.abs(ax[2]) < 0.9 ? K.cross([0, 0, 1], ax) : K.cross([1, 0, 0], ax)), e1 = K.cross(ax, e0);
+        let w = Infinity;
+        for (const t of [0.25, 0.5, 0.75]) for (let i = 0; i < 12; i++) {
+          const a = 2 * Math.PI * i / 12, rd = K.vadd(K.vmul(e0, Math.cos(a)), K.vmul(e1, Math.sin(a))), dir = cyl.internal ? rd : K.vmul(rd, -1);
+          const p = K.vadd(K.vadd(cyl.c, K.vmul(ax, cyl.len * t)), K.vmul(rd, cyl.r));
+          const d = Engine.rayExit(b.polys, K.vadd(p, K.vmul(dir, 0.01)), dir); if (d > 0) w = Math.min(w, d + 0.01);
+        }
+        if (isFinite(w)) this.wall = w;
+      }
+      const s = Engine.suggestThread(cyl.r, cyl.internal, this.wall, this.tol); this.size = s.d; this.pitch = s.p;
+      dlg.set('size', String(s.d)); dlg.set('pitch', s.p);
       if (this.start > cyl.len) { this.start = 0; dlg.set('start', 0); }
       this.update();
     },
@@ -7155,7 +7167,7 @@ function startThread(editIndex, f) {
     update() {
       const fc = this.face;
       dlg.set('face', { text: fc ? `Válcová plocha Ø${fmtc(fc.r * 2, 2)}` : 'Klepněte na válcovou plochu', has: !!fc, active: true });
-      dlg.set('kind', fc ? `${fc.internal ? 'Vnitřní závit (díra)' : 'Vnější závit (čep)'} · délka plochy ${fmtc(fc.len, 2)} mm` + (this.tol > 0 ? ` · vůle ${fc.internal ? 'zvětší' : 'zmenší'} závit o ${fmtc(this.tol, 2)} mm` : '') : 'Vyberte vnější plochu čepu nebo vnitřní plochu díry.');
+      dlg.set('kind', fc ? `${fc.internal ? 'Vnitřní závit (díra)' : 'Vnější závit (čep)'} · délka plochy ${fmtc(fc.len, 2)} mm` + (this.wall != null ? ` · stěna ${fmtc(this.wall, 2)} mm` : '') + (this.tol > 0 ? ` · vůle ${fc.internal ? 'zvětší' : 'zmenší'} závit o ${fmtc(this.tol, 2)} mm` : '') : 'Vyberte vnější plochu čepu nebo vnitřní plochu díry.');
       dlg.show('length', !this.full);
       if (fc) {
         const vert = Math.abs(fc.ax[2]) > 0.7, lb = vert ? ['Spodní konec', 'Horní konec'] : ['Začátek plochy', 'Konec plochy'];
@@ -7166,7 +7178,16 @@ function startThread(editIndex, f) {
       clearTimeout(this.timer);
       if (!fc) { dlg.set('n', ''); dlg.okEnabled(false); requestRender(); return; }
       const ref = fc.internal ? this.size - 1.0825 * this.pitch : this.size, dia = fc.r * 2;
-      const warn = Math.abs(ref - dia) > Math.max(0.15 * ref, 0.3) ? `Průměr plochy Ø${fmtc(dia, 2)} neodpovídá velikosti ${threadLabel(this.size, this.pitch)} (${fc.internal ? 'díra pro ni má mít' : 'čep má mít'} Ø${fmtc(ref, 2)}). ` : '';
+      let warn = Math.abs(ref - dia) > Math.max(0.15 * ref, 0.3) ? `Průměr plochy Ø${fmtc(dia, 2)} neodpovídá velikosti ${threadLabel(this.size, this.pitch)} (${fc.internal ? 'díra pro ni má mít' : 'čep má mít'} Ø${fmtc(ref, 2)}). ` : '';
+      /* a thread deeper than the wall behind the face cuts through it (a thin tube) */
+      if (this.wall != null) {
+        const depth = fc.internal ? (this.size + this.tol) / 2 - fc.r : fc.r - ((this.size - this.tol) / 2 - 0.6134 * this.pitch), left = this.wall - depth;
+        if (left < 0.6) {
+          const sg = Engine.suggestThread(fc.r, fc.internal, this.wall, this.tol);
+          warn += (left <= 0.05 ? `Závit by prořízl stěnu (stěna ${fmtc(this.wall, 2)} mm, závit jde ${fmtc(depth, 2)} mm hluboko). ` : `Ze stěny zůstane jen ${fmtc(left, 2)} mm. `)
+            + (sg.fits && (sg.d !== this.size || sg.p !== this.pitch) ? `Na tuto stěnu se hodí ${threadLabel(sg.d, sg.p)}. ` : sg.fits ? '' : 'Stěna je na závit příliš tenká – zesilte ji. ');
+        }
+      }
       dlg.set('n', warn + 'Počítám náhled…'); dlg.okEnabled(false);
       requestRender();
       this.timer = setTimeout(() => {

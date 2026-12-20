@@ -1,5 +1,11 @@
 # Changelog
 
+## Beta 2.91
+
+- **Závit na tenké stěně**: navržená velikost závitu teď počítá i s tloušťkou stěny za plochou (dialog ji ukáže, např. „stěna 2 mm“). Dřív se podle průměru díry Ø 26 nabídl M30 × 3,5, který do stěny 2 mm šel 2,2 mm hluboko a prořízl ji. Teď se na tenké stěně zvolí jemné stoupání (v trubce Ø 30 se stěnou 2 mm M28 × 1,5), aby ze stěny zůstalo aspoň 0,8 mm (nebo 40 % tloušťky). Platí pro vnitřní i vnější závit.
+- Když zvolený závit stěnu prořízne nebo z ní zbude méně než 0,6 mm, dialog upozorní a nabídne vhodnou velikost; když je stěna na závit příliš tenká, řekne to.
+- Seznam velikostí rozšířen o M26, M28, M32 (jemné, × 1,5) a M33, M36, M39, M42, M45, M48; jemná stoupání se nabízejí od M8.
+
 ## Beta 2.90
 
 - **Šroub s plnou válcovou hlavou**: Součásti › Šroub › Hlava nabízí novou volbu **Válcová plná (bez drážky)** – válcová hlava bez imbusu, drážky i kříže, rozměry jako válcová hlava s imbusem (ISO 4762: Ø dk, výška = průměr závitu; M3: Ø 5,5 × 3 mm, M6: Ø 10 × 6 mm). Dobře se tiskne – stojí na rovné ploše hlavy.
