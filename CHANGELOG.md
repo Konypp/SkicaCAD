@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 2.93
+
+- Součásti › **Bajonet**: uzávěr válcové krabičky a víčka bez pantu.
+  - Krabička dostane čepy.
+  - Víčko dostane drážky do „L“ (vstup od okraje a pootočení) se zobáčkem, přes který čep na konci cvakne.
+- Součásti › **Zacvakávací víčko**: obvodový lem na krabičce a drážka ve víčku, volitelně se zářezy, aby okraj víčka pružil.
+- Oba druhy jsou i v dialogu Závit (Druh). Rozměry se navrhnou podle průměru a dialog ukáže, jaký průměr má mít protikus (vůle 0,3 mm).
+
 ## Beta 2.92
 
 - Závit: nový druh **Twist-off (TO)** pro šroubovací víčka zavařovacích sklenic (TO 38 – TO 110).

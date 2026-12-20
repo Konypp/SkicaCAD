@@ -333,6 +333,84 @@ function twistTool(f) {
   }
   return KK.fixOrientation(polys);
 }
+/* ---------- Bayonet and snap-on lid: the same cylinder frame as the twist-off ----------
+   cylPt(f)(t, d, th, wall): t from the reference end along the face, th round the axis (about the way out at the reference end),
+   d off the face into the air (wall = false: out of a pin, into a lid's hollow) or into the wall behind it (wall = true) */
+function cylPt(f) {
+  const R = Number(f.r), L = Number(f.len), ax = KK.vnorm(f.ax.map(Number)), out = f.fromEnd ? ax : KK.vmul(ax, -1);
+  const e0 = KK.vnorm(Math.abs(ax[2]) < 0.9 ? KK.cross([0, 0, 1], ax) : KK.cross([1, 0, 0], ax)), e1 = KK.cross(out, e0), c = f.c.map(Number);
+  return (t, d, th, wall) => { const z = f.fromEnd ? L - t : t, rr = R + (f.internal ? -1 : 1) * (wall ? -1 : 1) * d, cs = Math.cos(th) * rr, sn = Math.sin(th) * rr; return [0, 1, 2].map(k => c[k] + ax[k] * z + e0[k] * cs + e1[k] * sn); };
+}
+/* a closed band swept round the axis: section(u) = profile [[t, d]], th(u) = angle; ring: all the way round (no ends) */
+function bandSolid(P, section, th, steps, wall, ring) {
+  const polys = [], rings = [];
+  const tri = (a, b, c) => { const q = KK.mkPoly([a, b, c]); if (q) polys.push(q); };
+  const n = ring ? steps : steps + 1;
+  for (let i = 0; i < n; i++) { const u = i / steps, a = th(u); rings.push(section(u).map(([t, d]) => P(t, d, a, wall))); }
+  const m = rings[0].length;
+  for (let i = 0; i < steps; i++) { const A = rings[i], B = rings[(i + 1) % n]; for (let j = 0; j < m; j++) { const j2 = (j + 1) % m; tri(A[j], A[j2], B[j2]); tri(A[j], B[j2], B[j]); } }
+  if (!ring) { const c0 = KK.mkPoly(rings[0].slice().reverse()), c1 = KK.mkPoly(rings[n - 1].slice()); if (c0) polys.push(c0); if (c1) polys.push(c1); }
+  return KK.fixOrientation(polys);
+}
+/* returns { add: polys or null, cuts: [polys] } (the cuts are taken away one after another) */
+function closureTool(f) {
+  const R = Number(f.r), L = Number(f.len), D = Number(f.cD), tl = Math.max(0, Math.min(1, Number(f.tol) || 0)), ov = 0.3, P = cylPt(f), rad = Math.PI / 180;
+  if (!(R > 1) || !(D >= 0)) throw new Error('Neplatné parametry uzávěru');
+  const r1 = x => Math.round(x * 10) / 10;
+  if (f.kind === 'bay') {
+    const n = Math.round(Number(f.cN)), wp = Number(f.cW), zp = Number(f.cZ), hp = Number(f.cH), A = Number(f.cA) * rad, dir = f.left ? 1 : -1;
+    if (!(n >= 1 && n <= 12) || !(wp > 0.5) || !(hp > 0.2) || !(zp > hp + 0.2)) throw new Error('Neplatné rozměry čepu (výška čepu musí být větší než jeho přesah)');
+    if (hp > 0.3 * R) throw new Error('Čepy jsou na tento průměr příliš velké');
+    const period = 2 * Math.PI / n, aw = wp / R, we = (wp + 2 * tl) / R;
+    if (!(A > 2 * rad) || A + we > period - 2 * rad) throw new Error('Pootočení je na tento počet čepů příliš velké');
+    if (!f.internal) {
+      if (D + zp + ov > L + 1e-6) throw new Error(`Čepy se na plochu nevejdou (potřebují ${r1(D + zp)} mm od okraje)`);
+      const prof = [[D, -ov], [D, hp], [D + zp - hp, hp], [D + zp + ov, -ov]], polys = [];
+      for (let k = 0; k < n; k++) polys.push(...bandSolid(P, () => prof, u => k * period - aw / 2 + aw * u, Math.max(2, Math.ceil(aw / (3 * rad))), false));
+      return { add: polys, cuts: [] };
+    }
+    /* the lid: an entry slot from the rim, then a slot round by A with a bump the pin clicks over just before its end */
+    if (D - tl < 0.3) throw new Error(`Drážka by se dotkla dna víčka – zvětšete vzdálenost od dna alespoň na ${r1(0.3 + tl)} mm`);
+    if (D + zp + tl + 0.5 > L + 1e-6) throw new Error(`Drážky se na plochu nevejdou (potřebují ${r1(D + zp + tl + 0.5)} mm od dna)`);
+    const hc = hp, bump = Math.min(0.6, 0.5 * hc), bw = 0.6 * aw, phiB = A - aw / 2 - tl / R - bw / 2, span = A + we / 2, cuts = [];
+    for (let k = 0; k < n; k++) {
+      const te = k * period;
+      cuts.push(bandSolid(P, () => [[D - tl - 0.03, -ov], [D - tl - 0.03, hc + 0.03], [L + 1, hc + 0.03], [L + 1, -ov]], u => te - we / 2 + we * u, Math.max(2, Math.ceil(we / (3 * rad))), true));
+      cuts.push(bandSolid(P, u => {
+        const phi = span * u, b = Math.max(0, 1 - Math.abs(phi - phiB) / (bw / 2)), h = hc - bump * b;
+        return [[D - tl, -ov], [D - tl, h], [D + zp + tl - h, h], [D + zp + tl + ov, -ov]];
+      }, u => te + dir * span * u, Math.max(12, Math.ceil(span / (0.5 * rad))), true));
+    }
+    return { add: null, cuts };
+  }
+  if (f.kind === 'snap') {
+    const hb = Number(f.cH), fl = 0.3; if (!(hb > 0.1) || hb > 0.1 * R) throw new Error('Neplatná výška lemu');
+    const steps = Math.max(48, Math.min(240, Math.round(2 * Math.PI * R / 0.8)));
+    if (!f.internal) {
+      if (D - fl - hb - ov < 0.2) throw new Error(`Lem je moc blízko okraje – zvětšete vzdálenost alespoň na ${r1(0.5 + fl + hb + ov)} mm`);
+      if (D + fl + hb + ov > L + 1e-6) throw new Error('Lem se na plochu nevejde');
+      return { add: bandSolid(P, () => [[D - fl - hb - ov, -ov], [D - fl, hb], [D + fl, hb], [D + fl + hb + ov, -ov]], u => 2 * Math.PI * u, steps, false, true), cuts: [] };
+    }
+    const hg = hb + 0.1, g0 = D - fl - tl - hg - ov, g1 = D + fl + tl + hg + ov;
+    if (g0 < 0.2) throw new Error(`Drážka by se dotkla dna víčka – zvětšete vzdálenost alespoň na ${r1(D + 0.2 - g0)} mm`);
+    if (g1 > L + 1e-6) throw new Error('Drážka se na plochu nevejde');
+    const cuts = [bandSolid(P, () => [[g0, -ov], [D - fl - tl, hg], [D + fl + tl, hg], [g1, -ov]], u => 2 * Math.PI * u, steps, true, true)];
+    /* slits from the rim past the groove: the skirt springs open over the bead */
+    const ns = Math.round(Number(f.cSl) || 0), ws = 1.2 / R, dw = (Number(f.wall) || 3) + 0.5, t0 = Math.max(0.5, D - fl - hb - 3);
+    for (let k = 0; k < ns; k++) { const a = (k + 0.5) * 2 * Math.PI / ns; cuts.push(bandSolid(P, () => [[t0, -ov], [t0, dw], [L + 1, dw], [L + 1, -ov]], u => a - ws / 2 + ws * u, 1, true)); }
+    return { add: null, cuts };
+  }
+  throw new Error('Neznámý druh uzávěru');
+}
+function closureDefaults(kind, R) {
+  if (kind === 'bay') {
+    const n = R < 20 ? 2 : R < 45 ? 3 : 4, h = Math.round(Math.max(1, Math.min(2, 0.04 * R)) * 10) / 10, w = Math.round(Math.max(3, Math.min(8, 0.22 * R)) * 2) / 2;
+    const a = Math.min(45, Math.floor(360 / n - (w + 0.6) / R * 180 / Math.PI - 15));
+    return { n, w, z: Math.round((2 * h + 1) * 10) / 10, h, a, d: 2.5, sl: 0 };
+  }
+  const h = Math.round(Math.max(0.5, Math.min(1, 0.02 * R)) * 10) / 10;
+  return { n: 0, w: 0, z: 0, h, a: 0, d: Math.round((1.5 + 2 * h) * 10) / 10, sl: R < 12 ? 0 : 4 };
+}
 /* ---------- Textura povrchu: a pattern wrapped onto a cylindrical face ----------
    Everything is built flat, in unrolled coordinates (s along the circumference, z along the axis, h out from the surface),
    cut into narrow strips along s (so no facet spans much of the curve) and wrapped onto the cylinder (r + h). */
@@ -4968,6 +5046,13 @@ function step(state, f) {
     case 'thread': {
       const b = bodies.find(x => x.id === f.body);
       if (!b) throw new Error('Těleso neexistuje');
+      if (f.kind === 'bay' || f.kind === 'snap') {
+        const T = closureTool(f); let res = b.polys;
+        if (T.add) res = KK.boolean(res, T.add, 'union');
+        for (const c of T.cuts) res = KK.boolean(res, c, 'subtract');
+        out = bodies.map(x => (x === b ? { ...x, polys: sealCracks(res) } : x));
+        break;
+      }
       const to = f.kind === 'to', tool = to ? twistTool(f) : threadTool(f);
       const res = to ? sealCracks(KK.boolean(b.polys, tool, 'union')) : KK.boolean(b.polys, tool, 'subtract');
       out = bodies.map(x => (x === b ? { ...x, polys: res } : x));
@@ -5234,7 +5319,7 @@ function makeRebuilder() {
   };
 }
 
-return { unionOutlines, texCellsCyl, textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, rayExit, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, TO_SIZES, toDefaults, suggestTO, twistTool, pointInside, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
+return { unionOutlines, texCellsCyl, textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, rayExit, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, TO_SIZES, toDefaults, suggestTO, twistTool, pointInside, closureTool, closureDefaults, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
 })();
 
 
