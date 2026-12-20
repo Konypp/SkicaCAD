@@ -6896,7 +6896,7 @@ function cylinderAt(polys, pi) {
 const TOL_HINGE = 0.35, TOL_LATCH = 0.3, TOL_FLEX_LIP = 0.15; /* from the user's test prints: hinges 0.35 (0.3 held the lid ajar at the hinge), latches 0.3; flex-hinge lip 0.15 (best fit in the bolt test) */
 /* default clearance of a print-in-place joint: the pin hinge (Pant) 0.5 mm, the others 0.4 mm */
 const jointGap = style => (style === 'hinge' ? 0.5 : 0.4);
-const TOL_BOLT = 0.15, TOL_NUT = 0.35;
+const TOL_BOLT = 0.15, TOL_NUT = 0.35, TOL_TO = 0.3; /* twist-off: radial clearance between the lid's lugs / skirt and the neck */
 const threadLabel = (d, p) => `M${fmtc(d, 1)} × ${fmtc(p, 2)}`;
 /* Textura povrchu: a pattern (pebbles, honeycomb, knurling…) or a motif of one's own (a sketch, an SVG / DXF) on a
    cylindrical face */
@@ -7092,12 +7092,21 @@ function startThread(editIndex, f) {
     editIndex, body: f ? f.body : null, face: f ? { c: f.c, ax: f.ax, r: f.r, len: f.len, internal: f.internal } : null,
     size: f ? f.size : 10, pitch: f ? f.pitch : 1.5, left: f ? !!f.left : false, full: f ? f.full !== false : true, tol: f ? (Number(f.tol) || 0) : TOL_BOLT, tolSet: !!f,
     length: f ? (f.length || 10) : 10, start: f ? (f.start || 0) : 0, fromEnd: f ? !!f.fromEnd : false,
+    kind: f && f.kind === 'to' ? 'to' : 'm', to: f && f.kind === 'to' ? { size: f.toSize, n: f.toN, h: f.toH, w: f.toW, a: f.toA, drop: f.toDrop, d: f.toD } : { ...Engine.toDefaults(82), size: 82 },
     hover: null, timer: null, tool: null, handles: [], hgrp: null, drag: null, hoverH: null,
     init() {
       if (!cur.bodies.length) { endCmd(false); toast('Model zatím neobsahuje žádné těleso.'); return; }
       openDialog({
         title: 'Závit', icon: 'thread',
         fields: [{ k: 'sel', id: 'face', label: 'Plocha' }, { k: 'note', id: 'kind' },
+          { k: 'seg', id: 'type', label: 'Druh', options: [['m', 'Metrický'], ['to', 'Twist-off (TO)']], value: this.kind },
+          { k: 'opt', id: 'tosize', label: 'Velikost', options: Engine.TO_SIZES.map(d => [String(d), 'TO ' + d]), value: String(this.to.size) },
+          { k: 'num', id: 'ton', label: 'Počet výstupků', unit: 'ks', value: this.to.n },
+          { k: 'num', id: 'toh', label: 'Hloubka výstupků', value: this.to.h },
+          { k: 'num', id: 'tow', label: 'Šířka výstupku', unit: '°', value: this.to.w },
+          { k: 'num', id: 'toa', label: 'Délka chodu', unit: '°', value: this.to.a },
+          { k: 'num', id: 'todrop', label: 'Pokles chodu', value: this.to.drop },
+          { k: 'num', id: 'tod', label: 'Od dna víčka', value: this.to.d },
           { k: 'opt', id: 'size', label: 'Velikost', options: Engine.THREADS.map(([d, p]) => [String(d), threadLabel(d, p)]), value: String(this.size) },
           { k: 'num', id: 'pitch', label: 'Stoupání', value: this.pitch },
           { k: 'seg', id: 'hand', label: 'Směr', options: [['r', 'Pravý'], ['l', 'Levý']], value: this.left ? 'l' : 'r' },
@@ -7107,7 +7116,10 @@ function startThread(editIndex, f) {
           { k: 'num', id: 'start', label: 'Odsazení', value: this.start }, { k: 'num', id: 'length', label: 'Délka závitu', value: this.length },
           { k: 'note', id: 'n' }],
         onChange: id => {
-          if (id === 'size') { this.size = parseFloat(dlg.get('size')); const t = Engine.THREADS.find(x => x[0] === this.size); if (t) { this.pitch = t[1]; dlg.set('pitch', t[1]); } }
+          if (id === 'type') { this.kind = dlg.get('type'); if (this.face) { if (!this.tolSet) { this.tol = this.kind === 'to' ? TOL_TO : this.face.internal ? TOL_NUT : TOL_BOLT; dlg.set('tol', this.tol); } if (this.kind === 'to') this.suggestTO(); this.refEnd(); } }
+          else if (id === 'tosize') { const D = parseFloat(dlg.get('tosize')); this.to = { ...Engine.toDefaults(D), size: D }; this.fillTO(); }
+          else if (/^to[nhwad]|^todrop$/.test(id)) { const v = dlg.get(id), k = { ton: 'n', toh: 'h', tow: 'w', toa: 'a', todrop: 'drop', tod: 'd' }[id]; if (v >= 0) this.to[k] = k === 'n' ? Math.max(1, Math.round(v)) : v; }
+          else if (id === 'size') { this.size = parseFloat(dlg.get('size')); const t = Engine.THREADS.find(x => x[0] === this.size); if (t) { this.pitch = t[1]; dlg.set('pitch', t[1]); } }
           else if (id === 'pitch') { const v = dlg.get('pitch'); if (v > 0) this.pitch = v; }
           else if (id === 'hand') this.left = dlg.get('hand') === 'l';
           else if (id === 'tol') { const v = dlg.get('tol'); if (v >= 0 && v <= 1) { this.tol = v; this.tolSet = true; } }
@@ -7131,7 +7143,7 @@ function startThread(editIndex, f) {
     setFace(bodyId, cyl) {
       this.body = bodyId; this.face = { c: cyl.c, ax: cyl.ax, r: cyl.r, len: cyl.len, internal: cyl.internal };
       /* default clearance by kind: a hole (nut side) needs more than a pin (bolt side) */
-      if (!this.tolSet) { this.tol = cyl.internal ? TOL_NUT : TOL_BOLT; dlg.set('tol', this.tol); }
+      if (!this.tolSet) { this.tol = this.kind === 'to' ? TOL_TO : cyl.internal ? TOL_NUT : TOL_BOLT; dlg.set('tol', this.tol); }
       /* how thick the material behind the face is (a tube's wall): the thinnest of 12 directions round, at three heights */
       const b = bodyById(bodyId); this.wall = null;
       if (b) {
@@ -7147,7 +7159,22 @@ function startThread(editIndex, f) {
       const s = Engine.suggestThread(cyl.r, cyl.internal, this.wall, this.tol); this.size = s.d; this.pitch = s.p;
       dlg.set('size', String(s.d)); dlg.set('pitch', s.p);
       if (this.start > cyl.len) { this.start = 0; dlg.set('start', 0); }
+      if (this.kind === 'to') this.suggestTO();
+      this.refEnd();
       this.update();
+    },
+    /* twist-off: the size whose lid (or neck) this face is */
+    suggestTO() { const s = Engine.suggestTO(this.face.r, this.face.internal, this.tol); this.to = { size: s.size, n: s.n, h: s.h, w: s.w, a: s.a, drop: s.drop, d: s.d }; this.fillTO(); },
+    fillTO() { const t = this.to; dlg.set('tosize', String(t.size)); dlg.set('ton', t.n); dlg.set('toh', t.h); dlg.set('tow', t.w); dlg.set('toa', t.a); dlg.set('todrop', t.drop); dlg.set('tod', t.d); },
+    /* twist-off is measured from the lid's inside top (the end of the skirt the body closes) or from the neck's rim (the open end) */
+    refEnd() {
+      if (this.kind !== 'to' || !this.face) return;
+      const b = bodyById(this.body); if (!b) return;
+      const fc = this.face, ax = K.vnorm(fc.ax), e0 = K.vnorm(Math.abs(ax[2]) < 0.9 ? K.cross([0, 0, 1], ax) : K.cross([1, 0, 0], ax));
+      const closed = z => [0, 1, 2, 3].filter(i => { const a = Math.PI / 2 * i + 0.3, e1 = K.cross(ax, e0), rd = K.vadd(K.vmul(e0, Math.cos(a)), K.vmul(e1, Math.sin(a)));
+        return Engine.pointInside(b.polys, K.vadd(K.vadd(fc.c, K.vmul(ax, z)), K.vmul(rd, fc.r - 0.3))); }).length >= 2;
+      const top = closed(fc.len + 0.3), bot = closed(-0.3);
+      if (top !== bot) { this.fromEnd = fc.internal ? top : bot; dlg.set('from', this.fromEnd ? 'b' : 'a'); }
     },
     /* thread region on the face as [a, b] measured from c along ax */
     span() {
@@ -7161,14 +7188,22 @@ function startThread(editIndex, f) {
       dlg.set('length', this.length); dlg.set('start', this.start);
     },
     feature() {
+      const t = this.to, to = this.kind === 'to' ? { kind: 'to', toSize: t.size, toN: t.n, toH: t.h, toW: t.w, toA: t.a, toDrop: t.drop, toD: t.d } : {};
       return { id: f ? f.id : 'tmp', type: 'thread', body: this.body, ...this.face, size: this.size, pitch: this.pitch, left: this.left, tol: this.tol, full: this.full,
-        length: this.length, start: this.start, fromEnd: this.fromEnd };
+        length: this.length, start: this.start, fromEnd: this.fromEnd, ...to };
     },
     update() {
       const fc = this.face;
       dlg.set('face', { text: fc ? `Válcová plocha Ø${fmtc(fc.r * 2, 2)}` : 'Klepněte na válcovou plochu', has: !!fc, active: true });
       dlg.set('kind', fc ? `${fc.internal ? 'Vnitřní závit (díra)' : 'Vnější závit (čep)'} · délka plochy ${fmtc(fc.len, 2)} mm` + (this.wall != null ? ` · stěna ${fmtc(this.wall, 2)} mm` : '') + (this.tol > 0 ? ` · vůle ${fc.internal ? 'zvětší' : 'zmenší'} závit o ${fmtc(this.tol, 2)} mm` : '') : 'Vyberte vnější plochu čepu nebo vnitřní plochu díry.');
-      dlg.show('length', !this.full);
+      const TO = this.kind === 'to', lid = !fc || fc.internal;
+      for (const id of ['size', 'pitch', 'full', 'start']) dlg.show(id, !TO);
+      dlg.show('length', !TO && !this.full);
+      for (const id of ['tosize', 'ton', 'toh', 'tod']) dlg.show(id, TO);
+      dlg.show('tow', TO && lid); dlg.show('toa', TO && !lid); dlg.show('todrop', TO && !lid); dlg.show('hand', !TO || !lid);
+      dlg.label('ton', lid ? 'Počet výstupků' : 'Počet chodů'); dlg.label('toh', lid ? 'Hloubka výstupků' : 'Výška závitu'); dlg.label('tod', lid ? 'Od dna víčka' : 'Od okraje hrdla');
+      this.hgrp.visible = !!fc && !TO;
+      if (TO) return this.updateTO();
       if (fc) {
         const vert = Math.abs(fc.ax[2]) > 0.7, lb = vert ? ['Spodní konec', 'Horní konec'] : ['Začátek plochy', 'Konec plochy'];
         $$('#dlg-from button').forEach((b, i) => { b.textContent = lb[i]; });
@@ -7201,6 +7236,30 @@ function startThread(editIndex, f) {
         requestRender();
       }, this.drag ? 250 : 150);
     },
+    updateTO() {
+      const fc = this.face, t = this.to;
+      setPrompt(fc ? 'Klepnutím na jinou válcovou plochu výběr změníte.' : 'Klepněte na vnitřní plochu víčka nebo vnější plochu hrdla');
+      clearTimeout(this.timer);
+      if (!fc) { dlg.set('n', ''); dlg.okEnabled(false); requestRender(); return; }
+      dlg.set('kind', (fc.internal ? 'Víčko – výstupky dovnitř' : 'Hrdlo – chody závitu ven') + ` · Ø${fmtc(fc.r * 2, 2)} · délka plochy ${fmtc(fc.len, 2)} mm` + (this.wall != null ? ` · stěna ${fmtc(this.wall, 2)} mm` : ''));
+      /* the other part to go with it */
+      const pair = fc.internal ? `Hrdlo k tomuto víčku: jádro Ø${fmtc(2 * (fc.r - t.h - this.tol), 2)}, závit ${t.n}× výška ${fmtc(t.h, 2)} mm, od okraje ${fmtc(t.d, 2)} mm.`
+        : `Víčko k tomuto hrdlu: vnitřní Ø${fmtc(2 * (fc.r + t.h + this.tol), 2)}, ${t.n} výstupků hloubky ${fmtc(t.h, 2)} mm, ${fmtc(t.d, 2)} mm od dna víčka.`;
+      let warn = '';
+      if (fc.internal && this.wall != null && this.wall < 1) warn = `Stěna víčka (${fmtc(this.wall, 2)} mm) je na výstupky slabá. `;
+      if (!fc.internal && t.w > 0 && 360 / t.n - t.a < 15) warn += 'Mezi chody zbývá málo místa – výstupky víčka mezi ně nemusí projít. ';
+      dlg.set('n', warn + 'Počítám náhled…'); dlg.okEnabled(false); requestRender();
+      this.timer = setTimeout(() => {
+        if (cmd !== this) return;
+        clearGroup(G.preview); this.tool = null;
+        try {
+          this.tool = Engine.twistTool(this.feature());
+          G.preview.add(previewMesh(this.tool, 'join'));
+          dlg.set('n', (warn ? '!' + warn : '') + 'Modře je přidaný materiál. ' + pair); dlg.okEnabled(true);
+        } catch (e) { dlg.set('n', '!' + e.message); }
+        requestRender();
+      }, 150);
+    },
     /* handle geometry: point on the side of the cylinder facing the camera */
     frame() {
       const fc = this.face, ax = v3(fc.ax), c0 = v3(fc.c);
@@ -7226,12 +7285,13 @@ function startThread(editIndex, f) {
       });
     },
     handleAt(ev) {
-      if (!this.face) return -1;
+      if (!this.face || this.kind === 'to') return -1;
       ray.setFromCamera(evNdc(ev), cam());
       for (let i = 0; i < 2; i++) { const cn = this.handles[i].cone; cn.updateMatrixWorld(true); if (ray.intersectObject(cn, false).length) return i; }
       return -1;
     },
     onDown(ev) {
+      if (this.kind === 'to') return false;
       const i = this.handleAt(ev); if (i < 0) return false;
       const { ax, c0, side, rr } = this.frame();
       this.drag = { i, a: c0.clone().addScaledVector(side, rr), dir: ax };

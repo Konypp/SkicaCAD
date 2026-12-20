@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 2.92
+
+- Závit: nový druh **Twist-off (TO)** pro šroubovací víčka zavařovacích sklenic (TO 38 – TO 110).
+  - Na vnitřní ploše víčka vytvoří výstupky (zobáčky), na vnější ploše hrdla krátké šikmé chody závitu.
+  - Velikost se navrhne podle vybrané plochy, výchozí hodnoty TO 82 odpovídají běžnému víčku (6 výstupků, hloubka 2,5 mm).
+  - Vzdálenost se měří od dna víčka, u hrdla od okraje; konec se pozná sám.
+  - Dialog ukáže rozměry protikusu (jádro hrdla nebo vnitřní průměr víčka), aby díly do sebe pasovaly.
+
 ## Beta 2.91
 
 - **Závit na tenké stěně**: navržená velikost závitu teď počítá i s tloušťkou stěny za plochou (dialog ji ukáže, např. „stěna 2 mm“). Dřív se podle průměru díry Ø 26 nabídl M30 × 3,5, který do stěny 2 mm šel 2,2 mm hluboko a prořízl ji. Teď se na tenké stěně zvolí jemné stoupání (v trubce Ø 30 se stěnou 2 mm M28 × 1,5), aby ze stěny zůstalo aspoň 0,8 mm (nebo 40 % tloušťky). Platí pro vnitřní i vnější závit.
