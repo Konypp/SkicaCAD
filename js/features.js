@@ -336,10 +336,25 @@ function twistTool(f) {
 /* ---------- Bayonet and snap-on lid: the same cylinder frame as the twist-off ----------
    cylPt(f)(t, d, th, wall): t from the reference end along the face, th round the axis (about the way out at the reference end),
    d off the face into the air (wall = false: out of a pin, into a lid's hollow) or into the wall behind it (wall = true) */
-function cylPt(f) {
-  const R = Number(f.r), L = Number(f.len), ax = KK.vnorm(f.ax.map(Number)), out = f.fromEnd ? ax : KK.vmul(ax, -1);
+function cylFrame(f) {
+  const L = Number(f.len), ax = KK.vnorm(f.ax.map(Number)), out = f.fromEnd ? ax : KK.vmul(ax, -1);
   const e0 = KK.vnorm(Math.abs(ax[2]) < 0.9 ? KK.cross([0, 0, 1], ax) : KK.cross([1, 0, 0], ax)), e1 = KK.cross(out, e0), c = f.c.map(Number);
-  return (t, d, th, wall) => { const z = f.fromEnd ? L - t : t, rr = R + (f.internal ? -1 : 1) * (wall ? -1 : 1) * d, cs = Math.cos(th) * rr, sn = Math.sin(th) * rr; return [0, 1, 2].map(k => c[k] + ax[k] * z + e0[k] * cs + e1[k] * sn); };
+  /* at(t, rr, th): the point at radius rr; t from the reference end (negative: beyond it) */
+  const at = (t, rr, th) => { const z = f.fromEnd ? L - t : t, cs = Math.cos(th) * rr, sn = Math.sin(th) * rr; return [0, 1, 2].map(k => c[k] + ax[k] * z + e0[k] * cs + e1[k] * sn); };
+  return { at, ax, out, e0, e1 };
+}
+function cylPt(f) {
+  const R = Number(f.r), { at } = cylFrame(f);
+  return (t, d, th, wall) => at(t, R + (f.internal ? -1 : 1) * (wall ? -1 : 1) * d, th);
+}
+/* a round pocket along the axis at radius rr, angle th, from t0 to t1 (t from the reference end) */
+function axialPrism(f, rr, th, rad, t0, t1) {
+  const { at, e0, e1 } = cylFrame(f), c0 = at(t0, rr, th), c1 = at(t1, rr, th);
+  const u = KK.vadd(KK.vmul(e0, Math.cos(th)), KK.vmul(e1, Math.sin(th))), v = KK.vadd(KK.vmul(e0, -Math.sin(th)), KK.vmul(e1, Math.cos(th))), m = 28, A = [], B = [], polys = [];
+  for (let i = 0; i < m; i++) { const a = 2 * Math.PI * i / m, o = KK.vadd(KK.vmul(u, Math.cos(a) * rad), KK.vmul(v, Math.sin(a) * rad)); A.push(KK.vadd(c0, o)); B.push(KK.vadd(c1, o)); }
+  for (let i = 0; i < m; i++) { const j = (i + 1) % m; const q = KK.mkPoly([A[i], A[j], B[j], B[i]]); if (q) polys.push(q); }
+  const a = KK.mkPoly(A.slice().reverse()), b = KK.mkPoly(B.slice()); if (a) polys.push(a); if (b) polys.push(b);
+  return KK.fixOrientation(polys);
 }
 /* a closed band swept round the axis: section(u) = profile [[t, d]], th(u) = angle; ring: all the way round (no ends) */
 function bandSolid(P, section, th, steps, wall, ring) {
@@ -354,7 +369,7 @@ function bandSolid(P, section, th, steps, wall, ring) {
 }
 /* returns { add: polys or null, cuts: [polys] } (the cuts are taken away one after another) */
 function closureTool(f) {
-  const R = Number(f.r), L = Number(f.len), D = Number(f.cD), tl = Math.max(0, Math.min(1, Number(f.tol) || 0)), ov = 0.3, P = cylPt(f), rad = Math.PI / 180;
+  const R = Number(f.r), L = Number(f.len), D = Number(f.cD) || 0, tl = Math.max(0, Math.min(1, Number(f.tol) || 0)), ov = 0.3, P = cylPt(f), rad = Math.PI / 180;
   if (!(R > 1) || !(D >= 0)) throw new Error('Neplatné parametry uzávěru');
   const r1 = x => Math.round(x * 10) / 10;
   if (f.kind === 'bay') {
@@ -400,9 +415,39 @@ function closureTool(f) {
     for (let k = 0; k < ns; k++) { const a = (k + 0.5) * 2 * Math.PI / ns; cuts.push(bandSolid(P, () => [[t0, -ov], [t0, dw], [L + 1, dw], [L + 1, -ov]], u => a - ws / 2 + ws * u, 1, true)); }
     return { add: null, cuts };
   }
+  if (f.kind === 'tabs') {
+    /* the box: a bead round (as the snap lid); the lid: hooks on tabs cut free by two slits each, springing out over the bead */
+    const hb = Number(f.cH), fl = 0.3; if (!(hb > 0.1) || hb > 0.1 * R) throw new Error('Neplatná výška háčku');
+    if (!f.internal) return closureTool({ ...f, kind: 'snap' });
+    const n = Math.round(Number(f.cN)), wt = Number(f.cW); if (!(n >= 2 && n <= 12) || !(wt > 2) || n * (wt + 2.4) > 2 * Math.PI * R * 0.9) throw new Error('Neplatný počet nebo šířka jazýčků');
+    const tA = D + fl + hb, tEnd = tA + 2 * hb + fl + ov;
+    if (tEnd > L - 0.2) throw new Error(`Háček se na plochu nevejde – plocha musí být aspoň ${r1(tEnd + 0.2)} mm dlouhá`);
+    const aw = wt / R, ws = 1.2 / R, t0 = Math.max(0.5, D - 2), dw = (Number(f.wall) || 3) + 0.5, add = [], cuts = [];
+    for (let k = 0; k < n; k++) {
+      const a = k * 2 * Math.PI / n;
+      add.push(...bandSolid(P, () => [[tA - ov, -ov], [tA + hb, hb], [tA + hb + fl, hb], [tA + 2 * hb + fl + ov, -ov]], u => a - aw / 2 + aw * u, Math.max(2, Math.ceil(aw / (3 * rad))), false));
+      for (const sd of [-1, 1]) { const a0 = a + sd * (aw / 2 + ws / 2); cuts.push(bandSolid(P, () => [[t0, -ov - hb - 1], [t0, dw], [L + 1, dw], [L + 1, -ov - hb - 1]], u => a0 - ws / 2 + ws * u, 1, true)); }
+    }
+    return { add, cuts };
+  }
+  if (f.kind === 'mag') {
+    /* round pockets in the box's rim (opening at the rim) and in the lid's top (opening inside it), on one circle */
+    const n = Math.round(Number(f.cN)), dm = Number(f.cW), hm = Number(f.cZ), rm = Number(f.cA) / 2, hidden = !!f.cHid;
+    if (!(n >= 1 && n <= 24) || !(dm > 1) || !(hm > 0.3) || !(rm > dm / 2)) throw new Error('Neplatné rozměry magnetů');
+    const rad2 = (dm + 0.2) / 2, depth = hm + 0.2, skin = hidden ? 0.6 : -0.5, cuts = [];
+    if (2 * Math.PI * rm / n < dm + 1) throw new Error('Magnety se na kružnici nevejdou');
+    /* t grows into the box from its rim; on the lid the top lies beyond the reference end (t < 0) */
+    const sg = f.internal ? -1 : 1;
+    for (let k = 0; k < n; k++) { const th = (k + 0.5) * 2 * Math.PI / n, a = sg * skin, b = sg * (Math.max(0, skin) + depth); cuts.push(axialPrism(f, rm, th, rad2, Math.min(a, b), Math.max(a, b))); }
+    return { add: null, cuts };
+  }
   throw new Error('Neznámý druh uzávěru');
 }
-function closureDefaults(kind, R) {
+function closureDefaults(kind, R, wall) {
+  if (kind === 'tabs') { const h = Math.round(Math.max(0.6, Math.min(1.2, 0.025 * R)) * 10) / 10; return { n: R < 15 ? 3 : 4, w: Math.round(Math.max(5, Math.min(12, 0.25 * R))), z: 0, h, a: 0, d: Math.round((1.5 + 2 * h) * 10) / 10, sl: 0 }; }
+  if (kind === 'mag') { /* 6 × 3 mm discs on the middle of the box's wall (a lid: of a wall that holds them) */
+    const dm = R < 12 ? 4 : 6, hm = R < 12 ? 2 : 3, mid = wall > 0 ? R - wall / 2 : R - 0.3 - (dm / 2 + 0.8);
+    return { n: R < 15 ? 3 : 4, w: dm, z: hm, h: 0, a: Math.round(2 * mid * 10) / 10, d: 0, sl: 0 }; }
   if (kind === 'bay') {
     const n = R < 20 ? 2 : R < 45 ? 3 : 4, h = Math.round(Math.max(1, Math.min(2, 0.04 * R)) * 10) / 10, w = Math.round(Math.max(3, Math.min(8, 0.22 * R)) * 2) / 2;
     const a = Math.min(45, Math.floor(360 / n - (w + 0.6) / R * 180 / Math.PI - 15));
@@ -5046,7 +5091,7 @@ function step(state, f) {
     case 'thread': {
       const b = bodies.find(x => x.id === f.body);
       if (!b) throw new Error('Těleso neexistuje');
-      if (f.kind === 'bay' || f.kind === 'snap') {
+      if (f.kind === 'bay' || f.kind === 'snap' || f.kind === 'tabs' || f.kind === 'mag') {
         const T = closureTool(f); let res = b.polys;
         if (T.add) res = KK.boolean(res, T.add, 'union');
         for (const c of T.cuts) res = KK.boolean(res, c, 'subtract');

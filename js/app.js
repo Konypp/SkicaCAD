@@ -127,8 +127,7 @@ const ICONS = {
   rvideo: '<path class="b" d="M3 6h13v12H3z"/><path d="M3 6h13v12H3zM16 10l5-3v10l-5-3"/><path class="o" d="M8 9.5v5l4-2.5z"/>',
   rshot: '<path class="b" d="M3 7h4l2-3h6l2 3h4v13H3z"/><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle class="o" cx="12" cy="13" r="3.8"/><circle cx="12" cy="13" r="3.8"/>',
   texture: '<path class="b" d="M6 5h12v14H6z"/><path d="M6 5h12v14H6z"/><circle cx="9" cy="8.5" r="1.3"/><circle cx="14.5" cy="8" r="1.6"/><circle cx="11.5" cy="12.5" r="1.5"/><circle cx="8.5" cy="16" r="1.2"/><circle cx="15" cy="15.5" r="1.4"/>',
-  bayonet: '<path class="b" d="M6 5h12v15H6z"/><path d="M6 5h12v15H6z"/><path d="M10 5v5h5v3h-8"/>',
-  snaplid: '<path class="b" d="M6 11h12v9H6z"/><path d="M6 11h12v9H6z"/><path d="M5 6h14v4H5z"/><path d="M8 13.5h8" stroke-dasharray="2 2"/>',
+  closure: '<path class="b" d="M6 11h12v9H6z"/><path d="M6 11h12v9H6z"/><path d="M5 6h14v4H5z"/><path d="M8 13.5h8" stroke-dasharray="2 2"/>',
   thread: '<path class="b" d="M8 4h8v16H8z"/><path d="M8 4h8v16H8z"/><path d="M8 7.5 16 6M8 11 16 9.5M8 14.5 16 13M8 18 16 16.5"/><path d="M5 4v16" stroke-dasharray="2 2" opacity=".6"/>',
   rotate: '<path class="b" d="M9 8.5 14 6l5 2.5v6L14 17l-5-2.5z"/><path d="M9 8.5 14 6l5 2.5v6L14 17l-5-2.5zM9 8.5l5 2.5 5-2.5M14 11v6"/><path d="M6.5 18.5A8.5 8.5 0 0 1 5 7"/><path d="M3 9l2-2.4 2.4 1.6"/>',
   revolve: '<path class="o" d="M13 4h4v15h-4z" opacity=".7"/><path d="M13 4h4v15h-4z"/><path d="M9 2v20" stroke-dasharray="2 2"/><path class="b" d="M5.5 8.5c-2 .8-2 6.2 0 7l1.2-1.8c-.9-1-.9-2.4 0-3.4z" opacity=".9"/><path d="M5.5 8.5c-2 .8-2 6.2 0 7M5.5 15.5l-.2-2.3 2.1.9"/>',
@@ -1247,8 +1246,9 @@ function featureTitle(i) {
   const f = doc.features[i];
   if (f.type === 'sketch') return f.name || 'Skica';
   if (f.type === 'boxpose') return f.state === 'open' ? 'Otevřená krabička' : 'Zavřená krabička';
-  let n = 0; for (let j = 0; j <= i; j++) if (doc.features[j].type === f.type) n++;
-  return Engine.FEATURE_LABEL[f.type] + ' ' + n;
+  const cl = g => g.type === 'thread' && !!g.kind && g.kind !== 'm'; /* closures share the thread feature */
+  let n = 0; for (let j = 0; j <= i; j++) { const g = doc.features[j]; if (g.type === f.type && cl(g) === cl(f)) n++; }
+  return (cl(f) ? 'Uzávěr víčka' : Engine.FEATURE_LABEL[f.type]) + ' ' + n;
 }
 const TL_ICON = { spring: 'spring', buckle: 'buckle', libpart: 'articulate', jointpart: 'articulate', articulate: 'articulate', blob: 'blob', skin: 'skin', sweep: 'sweep', loft: 'loft', deform: 'deform', lattice: 'lattice', softmove: 'softmove', subdiv: 'subdiv', sculpt: 'sculpt', remesh: 'remesh', hollow: 'hollow', flatbase: 'flatbase', pegsplit: 'pegsplit', puzzle: 'puzzle', text3d: 'sktext', movefaces: 'pressface', shell: 'shell', hole: 'hole', offsetface: 'pressface', faceedit: 'faceedit', splitface: 'splitface', bendface: 'bendface', ribs: 'ribs', splitbody: 'splitbody', curvecut: 'curvecut', center: 'center', scale: 'scale', thread: 'thread', rotate: 'rotate', revolve: 'revolve', mirror: 'mirror', pattern: 'pattern', import: 'import', sketch: 'sketchi', extrude: 'extrude', box: 'box', cylinder: 'cylinder', sphere: 'sphere', cone: 'cone', torus: 'torus', bolt: 'bolt', nut: 'nut', hinge: 'hinge', latch: 'latch', boxpose: 'simulate', fillet: 'fillet', chamfer: 'chamfer', combine: 'combine', move: 'move', del: 'del' };
 function renderTimeline() {
@@ -1263,7 +1263,7 @@ function renderTimeline() {
     b.className = 'tli' + (i >= m ? ' rolled' : '') + (f.off ? ' off' : '') + (err ? ' err' : '') + (tlSel === i ? ' sel' : '');
     b.dataset.i = i;
     b.title = featureTitle(i) + (f.off ? ' (potlačeno)' : '') + (err ? ' – chyba: ' + err : '') + '\nDvojklikem upravíte, pravým tlačítkem další volby';
-    b.innerHTML = `<span class="ico">${svg(TL_ICON[f.type] || 'box', 19)}</span>`;
+    b.innerHTML = `<span class="ico">${svg(f.type === 'thread' && f.kind && f.kind !== 'm' ? 'closure' : TL_ICON[f.type] || 'box', 19)}</span>`;
     tr.appendChild(b);
   });
   if (m >= doc.features.length) mark();
@@ -1376,7 +1376,7 @@ const RIBBON = {
   solid: [
     ['Vytvořit', [['sketch', 'Vytvořit skicu', 'D'], ['extrude', 'Vysunutí', 'E'], ['revolve', 'Rotace'], ['thread', 'Závit', 'T'], ['texture', 'Textura'],
       { menu: 'prim', label: 'Základní tělesa', items: [['box', 'Krychle'], ['cylinder', 'Válec'], ['sphere', 'Koule'], ['cone', 'Kužel'], ['torus', 'Torus'], ['text3d', 'Text']] },
-      { menu: 'parts', label: 'Součásti', items: [['bolt', 'Šroub'], ['nut', 'Matice'], ['hinge', 'Pant'], ['latch', 'Západka'], ['buckle', 'Spona'], ['spring', 'Pružina'], ['jointpart', 'Kloubové díly'], ['bayonet', 'Bajonet'], ['snaplid', 'Zacvakávací víčko']] }]],
+      { menu: 'parts', label: 'Součásti', items: [['bolt', 'Šroub'], ['nut', 'Matice'], ['hinge', 'Pant'], ['latch', 'Západka'], ['buckle', 'Spona'], ['spring', 'Pružina'], ['jointpart', 'Kloubové díly'], ['closure', 'Uzávěr víčka']] }]],
     ['Upravit', [{ menu: 'edge', label: 'Hrany', items: [['fillet', 'Zaoblení', 'F'], ['chamfer', 'Zkosení']] }, ['hole', 'Díra', 'H'], ['shell', 'Skořepina'], ['move', 'Přesunout', 'M'], ['scale', 'Měřítko', 'S'], ['rotate', 'Otočit', 'R'], ['facemode', 'Plochy', 'G'], ['faceedit', 'Modelovat'],
       { menu: 'shape', label: 'Tvar', items: [['combine', 'Kombinovat'], ['splitbody', 'Rozříznout'], ['curvecut', 'Rozříznout křivkou']] },
       { menu: 'xform', label: 'Uspořádat', items: [['center', 'Zarovnat'], ['mirror', 'Zrcadlit'], ['pattern', 'Pole']] },
@@ -1486,8 +1486,7 @@ function runCommand(id) {
     case 'move': startMove(); break;
     case 'rotate': startRotate(); break;
     case 'thread': startThread(); break;
-    case 'bayonet': startThread(undefined, null, 'bay'); break;
-    case 'snaplid': startThread(undefined, null, 'snap'); break;
+    case 'closure': { let k = 'bay'; try { k = localStorage.getItem('skicacad.closure') || 'bay'; } catch (e) { /* no storage */ } startThread(undefined, null, k); break; }
     case 'texture': startTexture(); break;
     case 'scale': startScale(); break;
     case 'center': startCenter(); break;
@@ -7097,15 +7096,16 @@ function startThread(editIndex, f, preset) {
     size: f ? f.size : 10, pitch: f ? f.pitch : 1.5, left: f ? !!f.left : false, full: f ? f.full !== false : true, tol: f ? (Number(f.tol) || 0) : TOL_BOLT, tolSet: !!f,
     length: f ? (f.length || 10) : 10, start: f ? (f.start || 0) : 0, fromEnd: f ? !!f.fromEnd : false,
     kind: f ? (f.kind || 'm') : (preset || 'm'),
-    cl: f && (f.kind === 'bay' || f.kind === 'snap') ? { n: f.cN, w: f.cW, z: f.cZ, h: f.cH, a: f.cA, d: f.cD, sl: f.cSl } : Engine.closureDefaults(preset || 'bay', 20),
+    cl: f && ['bay', 'snap', 'tabs', 'mag'].includes(f.kind) ? { n: f.cN, w: f.cW, z: f.cZ, h: f.cH, a: f.cA, d: f.cD, sl: f.cSl, hid: !!f.cHid } : Engine.closureDefaults(preset || 'bay', 20),
+    closure: f ? !!f.kind && f.kind !== 'm' : !!preset, /* the Uzávěr víčka command (twist-off, bayonet, snap, tabs, magnets); Závit is the metric thread */
     to: f && f.kind === 'to' ? { size: f.toSize, n: f.toN, h: f.toH, w: f.toW, a: f.toA, drop: f.toDrop, d: f.toD } : { ...Engine.toDefaults(82), size: 82 },
     hover: null, timer: null, tool: null, handles: [], hgrp: null, drag: null, hoverH: null,
     init() {
       if (!cur.bodies.length) { endCmd(false); toast('Model zatím neobsahuje žádné těleso.'); return; }
       openDialog({
-        title: { bay: 'Bajonet', snap: 'Zacvakávací víčko' }[f ? f.kind : preset] || 'Závit', icon: { bay: 'bayonet', snap: 'snaplid' }[f ? f.kind : preset] || 'thread',
+        title: this.closure ? 'Uzávěr víčka' : 'Závit', icon: this.closure ? 'closure' : 'thread',
         fields: [{ k: 'sel', id: 'face', label: 'Plocha' }, { k: 'note', id: 'kind' },
-          { k: 'opt', id: 'type', label: 'Druh', options: [['m', 'Metrický závit'], ['to', 'Twist-off (TO)'], ['bay', 'Bajonet'], ['snap', 'Zacvakávací lem']], value: this.kind },
+          { k: 'opt', id: 'type', label: 'Druh', options: [['bay', 'Bajonet (pootočit a cvaknout)'], ['snap', 'Zacvakávací lem'], ['tabs', 'Pružné jazýčky'], ['mag', 'Magnety'], ['to', 'Twist-off (TO) – zavařovací sklenice']], value: this.kind },
           { k: 'num', id: 'cn', label: 'Počet čepů', unit: 'ks', value: this.cl.n },
           { k: 'num', id: 'cw', label: 'Šířka čepu', value: this.cl.w },
           { k: 'num', id: 'cz', label: 'Výška čepu', value: this.cl.z },
@@ -7113,6 +7113,7 @@ function startThread(editIndex, f, preset) {
           { k: 'num', id: 'ca', label: 'Pootočení', unit: '°', value: this.cl.a },
           { k: 'num', id: 'cd', label: 'Od dna víčka', value: this.cl.d },
           { k: 'num', id: 'csl', label: 'Zářezy ve víčku', unit: 'ks', value: this.cl.sl },
+          { k: 'chk', id: 'chid', label: 'Skryté magnety (vložit při pauze tisku)', value: !!this.cl.hid },
           { k: 'opt', id: 'tosize', label: 'Velikost', options: Engine.TO_SIZES.map(d => [String(d), 'TO ' + d]), value: String(this.to.size) },
           { k: 'num', id: 'ton', label: 'Počet výstupků', unit: 'ks', value: this.to.n },
           { k: 'num', id: 'toh', label: 'Hloubka výstupků', value: this.to.h },
@@ -7129,7 +7130,8 @@ function startThread(editIndex, f, preset) {
           { k: 'num', id: 'start', label: 'Odsazení', value: this.start }, { k: 'num', id: 'length', label: 'Délka závitu', value: this.length },
           { k: 'note', id: 'n' }],
         onChange: id => {
-          if (id === 'type') { this.kind = dlg.get('type'); if (this.face) { if (!this.tolSet) { this.tol = this.kind !== 'm' ? TOL_TO : this.face.internal ? TOL_NUT : TOL_BOLT; dlg.set('tol', this.tol); } if (this.kind === 'to') this.suggestTO(); else if (this.kind !== 'm') this.suggestCl(); this.refEnd(); } }
+          if (id === 'type') { this.kind = dlg.get('type'); try { localStorage.setItem('skicacad.closure', this.kind); } catch (e) { /* no storage */ } if (this.face) { if (!this.tolSet) { this.tol = this.kind !== 'm' ? TOL_TO : this.face.internal ? TOL_NUT : TOL_BOLT; dlg.set('tol', this.tol); } if (this.kind === 'to') this.suggestTO(); else if (this.kind !== 'm') this.suggestCl(); this.refEnd(); } }
+          else if (id === 'chid') this.cl.hid = dlg.get('chid');
           else if (/^c(n|w|z|h|a|d|sl)$/.test(id)) { const v = dlg.get(id), k = id.slice(1); if (v >= 0) this.cl[k] = k === 'n' || k === 'sl' ? Math.round(v) : v; }
           else if (id === 'tosize') { const D = parseFloat(dlg.get('tosize')); this.to = { ...Engine.toDefaults(D), size: D }; this.fillTO(); }
           else if (/^to[nhwad]|^todrop$/.test(id)) { const v = dlg.get(id), k = { ton: 'n', toh: 'h', tow: 'w', toa: 'a', todrop: 'drop', tod: 'd' }[id]; if (v >= 0) this.to[k] = k === 'n' ? Math.max(1, Math.round(v)) : v; }
@@ -7179,7 +7181,8 @@ function startThread(editIndex, f, preset) {
     },
     /* twist-off: the size whose lid (or neck) this face is */
     suggestTO() { const s = Engine.suggestTO(this.face.r, this.face.internal, this.tol); this.to = { size: s.size, n: s.n, h: s.h, w: s.w, a: s.a, drop: s.drop, d: s.d }; this.fillTO(); },
-    suggestCl() { this.cl = Engine.closureDefaults(this.kind, this.face.r); const c = this.cl; for (const k of ['n', 'w', 'z', 'h', 'a', 'd', 'sl']) dlg.set('c' + k, c[k]); },
+    /* the defaults go by the lid's inside (a box: its outside plus the clearance), so a lid and its box get the same numbers */
+    suggestCl() { const fc = this.face; this.cl = { ...Engine.closureDefaults(this.kind, fc.internal ? fc.r : fc.r + this.tol, fc.internal ? 0 : this.wall), hid: this.cl.hid }; const c = this.cl; for (const k of ['n', 'w', 'z', 'h', 'a', 'd', 'sl']) dlg.set('c' + k, c[k]); },
     fillTO() { const t = this.to; dlg.set('tosize', String(t.size)); dlg.set('ton', t.n); dlg.set('toh', t.h); dlg.set('tow', t.w); dlg.set('toa', t.a); dlg.set('todrop', t.drop); dlg.set('tod', t.d); },
     /* twist-off is measured from the lid's inside top (the end of the skirt the body closes) or from the neck's rim (the open end) */
     refEnd() {
@@ -7204,7 +7207,7 @@ function startThread(editIndex, f, preset) {
     },
     feature() {
       const t = this.to, c = this.cl, to = this.kind === 'to' ? { kind: 'to', toSize: t.size, toN: t.n, toH: t.h, toW: t.w, toA: t.a, toDrop: t.drop, toD: t.d }
-        : this.kind === 'bay' || this.kind === 'snap' ? { kind: this.kind, cN: c.n, cW: c.w, cZ: c.z, cH: c.h, cA: c.a, cD: c.d, cSl: c.sl, wall: this.wall } : {};
+        : ['bay', 'snap', 'tabs', 'mag'].includes(this.kind) ? { kind: this.kind, cN: c.n, cW: c.w, cZ: c.z, cH: c.h, cA: c.a, cD: c.d, cSl: c.sl, cHid: !!c.hid, wall: this.wall } : {};
       return { id: f ? f.id : 'tmp', type: 'thread', body: this.body, ...this.face, size: this.size, pitch: this.pitch, left: this.left, tol: this.tol, full: this.full,
         length: this.length, start: this.start, fromEnd: this.fromEnd, ...to };
     },
@@ -7212,13 +7215,18 @@ function startThread(editIndex, f, preset) {
       const fc = this.face;
       dlg.set('face', { text: fc ? `Válcová plocha Ø${fmtc(fc.r * 2, 2)}` : 'Klepněte na válcovou plochu', has: !!fc, active: true });
       dlg.set('kind', fc ? `${fc.internal ? 'Vnitřní závit (díra)' : 'Vnější závit (čep)'} · délka plochy ${fmtc(fc.len, 2)} mm` + (this.wall != null ? ` · stěna ${fmtc(this.wall, 2)} mm` : '') + (this.tol > 0 ? ` · vůle ${fc.internal ? 'zvětší' : 'zmenší'} závit o ${fmtc(this.tol, 2)} mm` : '') : 'Vyberte vnější plochu čepu nebo vnitřní plochu díry.');
-      const TO = this.kind === 'to', CL = this.kind === 'bay' || this.kind === 'snap', BAY = this.kind === 'bay', M = this.kind === 'm', lid = !fc || fc.internal;
+      const TO = this.kind === 'to', CL = ['bay', 'snap', 'tabs', 'mag'].includes(this.kind), BAY = this.kind === 'bay', TABS = this.kind === 'tabs', MAG = this.kind === 'mag', M = this.kind === 'm', lid = !fc || fc.internal;
+      dlg.show('type', this.closure);
       for (const id of ['size', 'pitch', 'full', 'start']) dlg.show(id, M);
       dlg.show('length', M && !this.full);
       for (const id of ['tosize', 'ton', 'toh', 'tod']) dlg.show(id, TO);
       dlg.show('tow', TO && lid); dlg.show('toa', TO && !lid); dlg.show('todrop', TO && !lid); dlg.show('hand', M || TO && !lid || BAY && lid);
-      for (const id of ['cn', 'cw', 'cz', 'ca']) dlg.show(id, BAY); dlg.show('ch', CL); dlg.show('cd', CL); dlg.show('csl', this.kind === 'snap' && lid);
-      dlg.label('ch', BAY ? 'Přesah čepu' : 'Výška lemu'); dlg.label('cd', lid ? 'Od dna víčka' : 'Od okraje');
+      dlg.show('cn', BAY || MAG || TABS && lid); dlg.show('cw', BAY || MAG || TABS && lid); dlg.show('cz', BAY || MAG); dlg.show('ca', BAY || MAG);
+      dlg.show('ch', CL && !MAG); dlg.show('cd', CL && !MAG); dlg.show('csl', this.kind === 'snap' && lid); dlg.show('chid', MAG); dlg.show('tol', !MAG);
+      dlg.label('ch', BAY ? 'Přesah čepu' : TABS ? 'Výška háčku' : 'Výška lemu'); dlg.label('cd', lid ? 'Od dna víčka' : 'Od okraje');
+      dlg.label('cn', BAY ? 'Počet čepů' : MAG ? 'Počet magnetů' : 'Počet jazýčků'); dlg.label('cw', BAY ? 'Šířka čepu' : MAG ? 'Průměr magnetu' : 'Šířka jazýčku');
+      dlg.label('cz', BAY ? 'Výška čepu' : 'Výška magnetu'); dlg.label('ca', BAY ? 'Pootočení' : 'Roztečný průměr');
+      const ua = $('#dialog [data-row="ca"] .u'); if (ua) ua.textContent = BAY ? '°' : 'mm';
       if (CL) { this.hgrp.visible = false; return this.updateCl(); }
       dlg.label('ton', lid ? 'Počet výstupků' : 'Počet chodů'); dlg.label('toh', lid ? 'Hloubka výstupků' : 'Výška závitu'); dlg.label('tod', lid ? 'Od dna víčka' : 'Od okraje hrdla');
       this.hgrp.visible = !!fc && !TO;
@@ -7256,17 +7264,21 @@ function startThread(editIndex, f, preset) {
       }, this.drag ? 250 : 150);
     },
     updateCl() {
-      const fc = this.face, c = this.cl, BAY = this.kind === 'bay';
+      const fc = this.face, c = this.cl, BAY = this.kind === 'bay', K2 = this.kind;
       setPrompt(fc ? 'Klepnutím na jinou válcovou plochu výběr změníte.' : 'Klepněte na vnitřní plochu víčka nebo vnější plochu krabičky');
       clearTimeout(this.timer);
       if (!fc) { dlg.set('kind', 'Vyberte vnitřní plochu víčka nebo vnější plochu krabičky.'); dlg.set('n', ''); dlg.okEnabled(false); requestRender(); return; }
-      dlg.set('kind', (fc.internal ? (BAY ? 'Víčko – drážky pro čepy' : 'Víčko – drážka pro lem') : (BAY ? 'Krabička – čepy' : 'Krabička – lem')) + ` · Ø${fmtc(fc.r * 2, 2)} · délka plochy ${fmtc(fc.len, 2)} mm` + (this.wall != null ? ` · stěna ${fmtc(this.wall, 2)} mm` : ''));
-      const pair = BAY ? (fc.internal ? `Krabička k tomuto víčku: vnější Ø${fmtc(2 * (fc.r - this.tol), 2)}, ${c.n} čepy ${fmtc(c.w, 2)} × ${fmtc(c.z, 2)} mm s přesahem ${fmtc(c.h, 2)} mm, ${fmtc(c.d, 2)} mm od okraje.`
+      dlg.set('kind', (fc.internal ? { bay: 'Víčko – drážky pro čepy', snap: 'Víčko – drážka pro lem', tabs: 'Víčko – pružné jazýčky s háčky', mag: 'Víčko – kapsy na magnety ve dnu' }[K2]
+        : { bay: 'Krabička – čepy', snap: 'Krabička – lem', tabs: 'Krabička – lem pro háčky', mag: 'Krabička – kapsy na magnety v okraji' }[K2]) + ` · Ø${fmtc(fc.r * 2, 2)} · délka plochy ${fmtc(fc.len, 2)} mm` + (this.wall != null ? ` · stěna ${fmtc(this.wall, 2)} mm` : ''));
+      const pair = K2 === 'mag' ? `Na protikusu použijte stejný počet a roztečný průměr Ø${fmtc(c.a, 2)} mm. Kapsa Ø${fmtc(c.w + 0.2, 2)} × ${fmtc(c.z + 0.2, 2)} mm${c.hid ? ', zakrytá 0,6 mm – ve sliceru nastavte pauzu před uzavřením kapes a vložte magnety' : ''}; magnety v krabičce a ve víčku otočte opačnými póly k sobě.`
+        : K2 === 'tabs' ? (fc.internal ? `Krabička k tomuto víčku: vnější Ø${fmtc(2 * (fc.r - this.tol), 2)}, lem ${fmtc(c.h, 2)} mm, ${fmtc(c.d, 2)} mm od okraje.` : `Víčko k této krabičce: vnitřní Ø${fmtc(2 * (fc.r + this.tol), 2)}, háčky ${fmtc(c.h, 2)} mm, ${fmtc(c.d, 2)} mm od dna víčka.`)
+        : BAY ? (fc.internal ? `Krabička k tomuto víčku: vnější Ø${fmtc(2 * (fc.r - this.tol), 2)}, ${c.n} čepy ${fmtc(c.w, 2)} × ${fmtc(c.z, 2)} mm s přesahem ${fmtc(c.h, 2)} mm, ${fmtc(c.d, 2)} mm od okraje.`
         : `Víčko k této krabičce: vnitřní Ø${fmtc(2 * (fc.r + this.tol), 2)}, stěna aspoň ${fmtc(c.h + 0.8, 2)} mm, stejné čepy, ${fmtc(c.d, 2)} mm od dna víčka.`)
         : (fc.internal ? `Krabička k tomuto víčku: vnější Ø${fmtc(2 * (fc.r - this.tol), 2)}, lem ${fmtc(c.h, 2)} mm, ${fmtc(c.d, 2)} mm od okraje.`
           : `Víčko k této krabičce: vnitřní Ø${fmtc(2 * (fc.r + this.tol), 2)}, lem ${fmtc(c.h, 2)} mm, ${fmtc(c.d, 2)} mm od dna víčka.`);
       let warn = '';
-      if (fc.internal && this.wall != null && this.wall < (BAY ? c.h : c.h + 0.1) + 0.8) warn = `Stěna víčka (${fmtc(this.wall, 2)} mm) je na drážku slabá. `;
+      if (K2 === 'mag') { if (!fc.internal && this.wall != null && this.wall < c.w + 1.2) warn = `Stěna krabičky (${fmtc(this.wall, 2)} mm) je na magnet Ø${fmtc(c.w, 2)} tenká – zesilte okraj nebo zvolte menší magnet. `; }
+      else if (K2 !== 'tabs' && fc.internal && this.wall != null && this.wall < (BAY ? c.h : c.h + 0.1) + 0.8) warn = `Stěna víčka (${fmtc(this.wall, 2)} mm) je na drážku slabá. `;
       dlg.set('n', warn + 'Počítám náhled…'); dlg.okEnabled(false); requestRender();
       this.timer = setTimeout(() => {
         if (cmd !== this) return;

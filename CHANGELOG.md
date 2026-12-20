@@ -1,5 +1,14 @@
 # Changelog
 
+## Beta 2.94
+
+- Nový příkaz Součásti › **Uzávěr víčka** sjednocuje všechny uzávěry válcových víček. V nabídce Druh jsou Bajonet, Zacvakávací lem, Pružné jazýčky, Magnety a Twist-off (TO) a příkaz si pamatuje naposledy použitý druh.
+- Závit je teď jen metrický. Starší uzávěry se otevřou v Uzávěru víčka a na časové ose mají vlastní ikonu a název.
+- **Pružné jazýčky:** víčko dostane jazýčky s háčkem, oddělené zářezy, a krabička obvodový lem, pod který háčky zaskočí.
+- **Magnety:** kapsy na magnety (výchozí 6 × 3 mm) v okraji krabičky a ve dnu víčka na stejném roztečném průměru.
+  - Kapsy mohou být i skryté pod 0,6 mm materiálu; magnety se pak vloží při pauze tisku.
+  - Dialog upozorní na příliš tenkou stěnu krabičky.
+
 ## Beta 2.93
 
 - Součásti › **Bajonet**: uzávěr válcové krabičky a víčka bez pantu.
