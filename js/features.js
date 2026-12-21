@@ -218,15 +218,18 @@ function importPolys(f) {
   return KK.transform(base, [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, t[0], t[1], t[2], 1]);
 }
 /* ISO metric sizes with their coarse pitch (26, 28, 32: fine-only sizes, given with their usual 1.5 mm pitch) */
-const THREADS = [[1.6, 0.35], [2, 0.4], [2.5, 0.45], [3, 0.5], [4, 0.7], [5, 0.8], [6, 1], [8, 1.25], [10, 1.5], [12, 1.75], [14, 2], [16, 2], [18, 2.5], [20, 2.5], [22, 2.5], [24, 3], [26, 1.5], [27, 3], [28, 1.5], [30, 3.5], [32, 1.5], [33, 3.5], [36, 4], [39, 4], [42, 4.5], [45, 4.5], [48, 5]];
+const THREADS = [[1.6, 0.35], [2, 0.4], [2.5, 0.45], [3, 0.5], [4, 0.7], [5, 0.8], [6, 1], [8, 1.25], [10, 1.5], [12, 1.75], [14, 2], [16, 2], [18, 2.5], [20, 2.5], [22, 2.5], [24, 3], [26, 1.5], [27, 3], [28, 1.5], [30, 3.5], [32, 1.5], [33, 3.5], [36, 4], [39, 4], [42, 4.5], [45, 4.5], [48, 5],
+  /* above M68 ISO 261 has no coarse series: the largest standard pitch (6, or 4 for the in-between sizes) stands for it */
+  [50, 3], [52, 5], [55, 4], [56, 5.5], [58, 4], [60, 5.5], [62, 4], [64, 6], [65, 4], [68, 6], [70, 6], [72, 6], [75, 4], [76, 6], [80, 6], [85, 6], [90, 6], [95, 6],
+  [100, 6], [105, 6], [110, 6], [115, 6], [120, 6], [125, 6], [130, 6], [140, 6], [150, 6]];
 /* ISO fine pitches for sizes from M8 up (ISO 261) */
-const FINE_PITCHES = [0.75, 1, 1.25, 1.5, 2, 3];
+const FINE_PITCHES = [0.75, 1, 1.25, 1.5, 2, 3, 4];
 /* best ISO metric thread for a cylinder: outer diameter for a pin, minor diameter for a hole. wall: how thick the material
    is behind the face (a tube's wall); the thread must leave at least minWall of it, so on a thin wall a fine pitch is
    taken (shallower), and a hole may get a size whose minor diameter is a little under the hole (crests slightly cut) */
 function suggestThread(r, internal, wall, tol = 0) {
   const minWall = Math.max(0.8, 0.4 * (wall || 0)), cands = [];
-  for (const [d, pc] of THREADS) { cands.push([d, pc, 0]); if (d >= 8) for (const p of FINE_PITCHES) if (p < pc - 1e-9 && p >= d / 40) cands.push([d, p, 1]); }
+  for (const [d, pc] of THREADS) { cands.push([d, pc, 0]); if (d >= 8) for (const p of FINE_PITCHES) if (p < pc - 1e-9 && p >= Math.min(d / 40, 1.5)) cands.push([d, p, 1]); }
   const depthOf = (d, p) => (internal ? (d + tol) / 2 - r : r - ((d - tol) / 2 - 0.6134 * p)); /* how deep the thread goes into the wall */
   let best = null, bs = Infinity;
   for (const [d, p, fine] of cands) {

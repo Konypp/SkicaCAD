@@ -1,5 +1,12 @@
 # Changelog
 
+## Beta 2.95
+
+- Závit: seznam velikostí pokračuje za M48 až do M150 podle ISO 261.
+  - Doplněné velikosti: M50, M52, M55, M56, M58, M60, M62, M64, M65, M68, M70, M72, M75, M76, M80, M85, M90, M95, M100, M105, M110, M115, M120, M125, M130, M140 a M150.
+  - Nad M68 nemá ISO hrubou řadu, proto se jako výchozí nabízí největší normalizované stoupání, většinou 6 mm.
+- Na tenké stěně se u velkých průměrů nabídne i jemné stoupání 4 mm nebo 1,5 mm, například M70 × 1,5 na stěnu 2 mm.
+
 ## Beta 2.94
 
 - Nový příkaz Součásti › **Uzávěr víčka** sjednocuje všechny uzávěry válcových víček. V nabídce Druh jsou Bajonet, Zacvakávací lem, Pružné jazýčky, Magnety a Twist-off (TO) a příkaz si pamatuje naposledy použitý druh.
