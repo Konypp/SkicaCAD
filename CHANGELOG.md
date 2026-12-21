@@ -1,5 +1,14 @@
 # Changelog
 
+## Beta 2.98
+
+- Uzávěr víčka: nový parametr **Natočení**, který pootočí chody, výstupky, čepy, jazýčky nebo magnety kolem osy.
+  - Hodí se, když má mezera mezi chody padnout třeba na výřez pro kabel.
+  - Úhel 0° míří ve směru osy X a roste proti směru hodinových ručiček při pohledu od okraje.
+- Uzávěr víčka měří vzdálenost od skutečného okraje krabičky nebo hrdla a od skutečného dna víčka, i když mezi nimi a vybranou plochou je zkosení nebo zaoblení.
+  - Dialog to ukáže, například „okraj je 0,8 mm nad koncem plochy“.
+  - Víčko a krabička tak dostanou stejná čísla bez ručních úprav.
+
 ## Beta 2.97
 
 - Úprava plochy (změna průměru válcové plochy) zachová výřezy, drážky a otvory, které plochou procházejí.

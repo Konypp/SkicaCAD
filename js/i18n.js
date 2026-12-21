@@ -487,6 +487,8 @@
     [/^Uzávěr víčka (\d+)$/, 'Lid closure $1'],
     [/^M(.+) × (.+) \(jemný\)$/, 'M$1 × $2 (fine)'],
     [/^M(.+) × (.+) \(nenormalizovaný\)$/, 'M$1 × $2 (non-standard)'],
+    [/^dno víčka je (.+) mm za koncem plochy \(měří se od dna\)$/, 'the lid top is $1 mm past the end of the face (measured from the top)'],
+    [/^okraj je (.+) mm nad koncem plochy \(měří se od okraje\)$/, 'the rim is $1 mm past the end of the face (measured from the rim)'],
     [/^Ze stěny zůstane jen (.+) mm\. ?(.*)$/, (m, a, c) => `Only ${a} mm of the wall would be left. ${tr(c)}`.trim()],
     [/^Na tuto stěnu se hodí (.+)\. ?(.*)$/, (m, a, c) => `${a} suits this wall. ${tr(c)}`.trim()], [/^vůle zvětší závit o (.+) mm$/, 'clearance enlarges the thread by $1 mm'], [/^vůle zmenší závit o (.+) mm$/, 'clearance shrinks the thread by $1 mm'], [/^normála (.+)$/, 'normal $1'], [/^Válcová plocha Ø(.+)$/, 'Cylindrical face Ø$1'],
     [/^Objem (.+) cm³$/, 'Volume $1 cm³'], [/^objem (.+) cm³$/, 'volume $1 cm³'], [/^povrch (.+) cm²$/, 'surface $1 cm²'],
