@@ -7213,6 +7213,10 @@ function startThread(editIndex, f, preset) {
     },
     update() {
       const fc = this.face;
+      /* the size list names the pitch in use (a fine one marked), not only the coarse one of the table */
+      const sel = $('#dlg-size');
+      if (sel) for (const o of sel.options) { const d = parseFloat(o.value), t = Engine.THREADS.find(x => x[0] === d); if (!t) continue; const cur = d === this.size && Math.abs(this.pitch - t[1]) > 1e-9;
+        const txt = threadLabel(d, cur ? this.pitch : t[1]) + (cur ? (this.pitch < t[1] ? ' (jemný)' : ' (nenormalizovaný)') : ''); if (o.textContent !== txt) o.textContent = txt; }
       dlg.set('face', { text: fc ? `Válcová plocha Ø${fmtc(fc.r * 2, 2)}` : 'Klepněte na válcovou plochu', has: !!fc, active: true });
       dlg.set('kind', fc ? `${fc.internal ? 'Vnitřní závit (díra)' : 'Vnější závit (čep)'} · délka plochy ${fmtc(fc.len, 2)} mm` + (this.wall != null ? ` · stěna ${fmtc(this.wall, 2)} mm` : '') + (this.tol > 0 ? ` · vůle ${fc.internal ? 'zvětší' : 'zmenší'} závit o ${fmtc(this.tol, 2)} mm` : '') : 'Vyberte vnější plochu čepu nebo vnitřní plochu díry.');
       const TO = this.kind === 'to', CL = ['bay', 'snap', 'tabs', 'mag'].includes(this.kind), BAY = this.kind === 'bay', TABS = this.kind === 'tabs', MAG = this.kind === 'mag', M = this.kind === 'm', lid = !fc || fc.internal;

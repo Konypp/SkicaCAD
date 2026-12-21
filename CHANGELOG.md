@@ -1,5 +1,11 @@
 # Changelog
 
+## Beta 2.96
+
+- Závit: seznam velikostí u vybrané položky ukazuje skutečně použité stoupání.
+  - Když dialog nabídne jemné stoupání, zobrazí se třeba „M70 × 2 (jemný)“ místo „M70 × 6“.
+  - Ručně zadané stoupání, které norma nezná, se označí jako nenormalizované.
+
 ## Beta 2.95
 
 - Závit: seznam velikostí pokračuje za M48 až do M150 podle ISO 261.

@@ -485,6 +485,8 @@
     [/^Stěna krabičky \((.+) mm\) je na magnet Ø(.+) tenká – zesilte okraj nebo zvolte menší magnet\. ?(.*)$/, (m, a, b, c) => `The box wall (${a} mm) is thin for a Ø${b} magnet – thicken the rim or choose a smaller magnet. ${tr(c)}`.trim()],
     [/^Háček se na plochu nevejde – plocha musí být aspoň (.+) mm dlouhá$/, 'The hook does not fit on the face – the face must be at least $1 mm long'],
     [/^Uzávěr víčka (\d+)$/, 'Lid closure $1'],
+    [/^M(.+) × (.+) \(jemný\)$/, 'M$1 × $2 (fine)'],
+    [/^M(.+) × (.+) \(nenormalizovaný\)$/, 'M$1 × $2 (non-standard)'],
     [/^Ze stěny zůstane jen (.+) mm\. ?(.*)$/, (m, a, c) => `Only ${a} mm of the wall would be left. ${tr(c)}`.trim()],
     [/^Na tuto stěnu se hodí (.+)\. ?(.*)$/, (m, a, c) => `${a} suits this wall. ${tr(c)}`.trim()], [/^vůle zvětší závit o (.+) mm$/, 'clearance enlarges the thread by $1 mm'], [/^vůle zmenší závit o (.+) mm$/, 'clearance shrinks the thread by $1 mm'], [/^normála (.+)$/, 'normal $1'], [/^Válcová plocha Ø(.+)$/, 'Cylindrical face Ø$1'],
     [/^Objem (.+) cm³$/, 'Volume $1 cm³'], [/^objem (.+) cm³$/, 'volume $1 cm³'], [/^povrch (.+) cm²$/, 'surface $1 cm²'],
