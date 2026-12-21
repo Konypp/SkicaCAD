@@ -1,5 +1,12 @@
 # Changelog
 
+## Beta 2.97
+
+- Úprava plochy (změna průměru válcové plochy) zachová výřezy, drážky a otvory, které plochou procházejí.
+  - Dřív se výřez po změně průměru vyplnil, protože se přidával nebo ubíral celý prstenec.
+  - Teď se posunou jen body plochy a boční stěny výřezu se prodlouží nebo zkrátí.
+- Když se plocha posune přes jiné plochy (stěna by se převrátila), použije se stejně jako dřív přidání nebo odebrání prstence. U vnější plochy se ale už nezaplní díra uprostřed tělesa.
+
 ## Beta 2.96
 
 - Závit: seznam velikostí u vybrané položky ukazuje skutečně použité stoupání.

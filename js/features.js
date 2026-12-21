@@ -2205,7 +2205,7 @@ function offsetFaceTool(polys, f) {
       if (nr > r) return [{ op: 'subtract', tool: cylAlong(f.c, f.ax, nr, len) }];
       return [{ op: 'union', tool: cylAlong(f.c, f.ax, outer, len) }, { op: 'subtract', tool: cylAlong(f.c, f.ax, nr, len) }];
     }
-    if (nr > r) return [{ op: 'union', tool: cylAlong(f.c, f.ax, nr, len) }];
+    if (nr > r) { const inner = r * Math.cos(Math.PI / 40) - 0.05; return [{ op: 'union', tool: inner > 0.1 ? KK.boolean(cylAlong(f.c, f.ax, nr, len), cylAlong(KK.vsub(f.c, KK.vmul(KK.vnorm(f.ax), 0.1)), f.ax, inner, len + 0.2), 'subtract') : cylAlong(f.c, f.ax, nr, len) }]; }
     const tube = KK.boolean(cylAlong(f.c, f.ax, outer + 0.05, len), cylAlong(f.c, f.ax, nr, len), 'subtract');
     return [{ op: 'subtract', tool: tube }];
   }
@@ -2318,7 +2318,105 @@ function moveFaces(polys, f) {
   if (!(KK.signedVolume(out) > 0)) throw new Error('Posunutí je pro tvar kolem ploch příliš velké');
   return out;
 }
+/* a cylindrical face to another diameter by moving its own vertices out from the axis: slots, holes and notches cut through the
+   face keep their shape (their side faces are radial or across the axis and stay flat). null when it cannot be done that way
+   (a neighbour face would bend or turn over); the caller falls back to adding / taking away a whole ring */
+/* a flat region given by its 3D loops (outer counter-clockwise about n, holes clockwise), cut into triangles (earcut);
+   null when the loops cross (the triangles do not add up to the region's area) */
+function planarLoopsTris(loops, n) {
+  const ref = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], u = KK.vnorm(KK.cross(n, ref)), v = KK.cross(n, u);
+  const L2 = loops.map(L => L.map(p => [KK.vdot(p, u), KK.vdot(p, v)])), A = L2.map(KK.area2D);
+  const outers = [], holes = [];
+  L2.forEach((L, i) => (A[i] > 0 ? outers : holes).push(i));
+  const inside = (pt, L) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const a = L[i], b = L[j]; if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const own = new Map(outers.map(o => [o, []]));
+  for (const h of holes) { let best = -1, ba = Infinity; for (const o of outers) if (inside(L2[h][0], L2[o]) && A[o] < ba) { ba = A[o]; best = o; } if (best < 0) return null; own.get(best).push(h); }
+  const out = []; let want = 0, got = 0;
+  for (const [o, hs] of own) {
+    const flat = [], hi = [], pts = [];
+    for (const k of [o, ...hs]) { if (k !== o) hi.push(pts.length); loops[k].forEach((p, m) => { flat.push(L2[k][m][0], L2[k][m][1]); pts.push(p); }); want += A[k]; }
+    const ix = earcut(flat, hi.length ? hi : null, 2);
+    for (let t = 0; t < ix.length; t += 3) {
+      const P = [pts[ix[t]], pts[ix[t + 1]], pts[ix[t + 2]]];
+      const q = KK.mkPoly(KK.vdot(KK.cross(KK.vsub(P[1], P[0]), KK.vsub(P[2], P[0])), n) > 0 ? P : [P[0], P[2], P[1]]);
+      if (q) { out.push(q); got += KK.surfaceArea([q]); }
+    }
+  }
+  return Math.abs(got - want) <= 1e-3 * Math.max(1, want) ? out : null;
+}
+/* a cylindrical face to another diameter by moving its own vertices out from the axis: slots, holes and notches cut through the
+   face keep their shape (their side faces are radial or across the axis and stay flat); a flat neighbour whose triangles would
+   fold (a base the wall stands on) is triangulated anew from its moved outline. null when it cannot be done that way (a rounded
+   neighbour, outlines crossing); the caller then adds / takes away a whole ring */
+function cylRadialMove(polys, f) {
+  const no = w => { cylRadialMove.why = w; return null; };
+  const ax = KK.vnorm(f.ax.map(Number)), c = f.c.map(Number), r = Number(f.r), nr = Number(f.newR), len = Number(f.len), s = nr / r;
+  const tol = Math.max(0.01, 0.03 * r), loc = v => { const d = KK.vsub(v, c), t = KK.vdot(d, ax); return { t, pr: KK.vsub(d, KK.vmul(ax, t)) }; };
+  const F = new Set();
+  polys.forEach((q, i) => {
+    if (Math.abs(KK.vdot(q.n, ax)) > 0.02) return;
+    let mid = [0, 0, 0]; for (const v of q.v) mid = KK.vadd(mid, v); mid = KK.vmul(mid, 1 / q.v.length);
+    const pm = loc(mid).pr; if ((KK.vdot(q.n, pm) > 0) === !!f.internal) return; /* facing the other way: not this face */
+    if (q.v.every(v => { const { t, pr } = loc(v); return t > -1e-3 && t < len + 1e-3 && Math.abs(KK.vlen(pr) - r) < tol; })) F.add(i);
+  });
+  if (!F.size) return no(1);
+  /* the face's border: edges used once within it; vertices of other faces lying on it (T-joints) move along */
+  const ek = (a, b) => KK.qk(a) + '|' + KK.qk(b), cnt = new Map();
+  for (const i of F) { const v = polys[i].v; for (let j = 0; j < v.length; j++) { const a = v[j], b = v[(j + 1) % v.length]; cnt.set(ek(a, b), [a, b]); } }
+  const border = []; for (const [, e] of cnt) { const [a, b] = e; if (!cnt.has(ek(b, a))) border.push(e); }
+  const mv = new Set(); for (const i of F) for (const v of polys[i].v) mv.add(KK.qk(v));
+  polys.forEach((q, i) => { if (F.has(i)) return; for (const v of q.v) { const k = KK.qk(v); if (mv.has(k)) continue;
+    for (const [a, b] of border) { const ab = KK.vsub(b, a), L2 = KK.vdot(ab, ab); if (L2 < 1e-18) continue; const u = KK.vdot(KK.vsub(v, a), ab) / L2; if (u < 1e-9 || u > 1 - 1e-9) continue;
+      const x = KK.vadd(a, KK.vmul(ab, u)); if (KK.vlen(KK.vsub(x, v)) < 1e-6) { mv.add(k); break; } } } });
+  /* where a vertex goes: out from the axis to the new radius; one on the border slides within the flat side face it shares
+     (a notch's side need not point at the axis), so that side stays flat; on two different such sides it cannot move */
+  const sides = new Map();
+  polys.forEach((q, i) => { if (F.has(i) || Math.abs(KK.vdot(q.n, ax)) > 1 - 1e-6) return; for (const v of q.v) { const k = KK.qk(v); if (!mv.has(k)) continue; let L = sides.get(k); if (!L) sides.set(k, L = []); if (!L.some(p => KK.vdot(p.n, q.n) > 1 - 1e-7 && Math.abs(p.w - q.w) < 1e-6)) L.push(q); } });
+  const pos = new Map(); let bad = false;
+  const to = v => {
+    const k = KK.qk(v); if (pos.has(k)) return pos.get(k);
+    const { t, pr } = loc(v), base = KK.vadd(c, KK.vmul(ax, t)), L = sides.get(k) || [];
+    let x;
+    if (!L.length) x = KK.vadd(base, KK.vmul(pr, s));
+    else if (L.length === 1) {
+      /* the side's line across the axis at this height, met with the new circle (the meeting nearer the plain radial move) */
+      const P = L[0], m = KK.vsub(P.n, KK.vmul(ax, KK.vdot(P.n, ax))), ml = KK.vlen(m);
+      if (ml < 1e-9) { bad = true; x = v; }
+      else {
+        const nn = KK.vmul(m, 1 / ml), dd = (P.w - KK.vdot(P.n, base)) / ml, dir = KK.cross(ax, nn), foot = KK.vmul(nn, dd), h2 = nr * nr - dd * dd;
+        if (h2 < 0) { bad = true; x = v; }
+        else { const h = Math.sqrt(h2), want = KK.vmul(pr, s), a1 = KK.vadd(foot, KK.vmul(dir, h)), a2 = KK.vsub(foot, KK.vmul(dir, h));
+          x = KK.vadd(base, KK.vlen(KK.vsub(a1, want)) < KK.vlen(KK.vsub(a2, want)) ? a1 : a2); }
+      }
+    } else { bad = true; x = v; }
+    pos.set(k, x); return x;
+  };
+  const moveV = v => (mv.has(KK.qk(v)) ? to(v) : v);
+  const out = [], done = new Set();
+  for (let i = 0; i < polys.length; i++) {
+    if (done.has(i)) continue;
+    const q = polys[i]; if (!q.v.some(v => mv.has(KK.qk(v)))) { out.push(q); continue; }
+    if (F.has(i)) { const np = KK.mkPoly(q.v.map(moveV)); if (!np || KK.vdot(np.n, q.n) < 0.99) return no(2); out.push(np); continue; }
+    /* a neighbour: its whole flat face, moved; it must stay in its plane (across the axis, or along it through the axis) */
+    const G = KK.planarFace(polys, q.n, q.w, q.v[0]) || [i];
+    G.forEach(k => done.add(k));
+    let ok = true; const moved = [];
+    for (const k of G) { const P = polys[k].v.map(moveV); if (P.some(v => Math.abs(KK.vdot(q.n, v) - q.w) > 1e-4 * Math.max(1, r))) return no(3); const np = KK.mkPoly(P); if (!np) continue; if (KK.vdot(np.n, q.n) < 0.999) ok = false; moved.push(np); }
+    void ok; /* always drawn anew from the outline: a point the border ran over must drop out of every face around it */
+    /* an outline point the moved border ran over (it now sticks out as a spike) drops out */
+    const despike = L => { let ch = true; while (ch && L.length > 3) { ch = false; for (let j = 0; j < L.length; j++) {
+      const A = L[(j - 1 + L.length) % L.length], B = L[j], C = L[(j + 1) % L.length], u = KK.vsub(B, A), w = KK.vsub(C, B);
+      if (KK.vlen(u) < 1e-7 || (KK.vlen(KK.cross(u, w)) < 1e-6 * (KK.vlen(u) * KK.vlen(w) + 1e-12) && KK.vdot(u, w) < 0)) { L.splice(j, 1); ch = true; break; } } } return L; };
+    const loops = KK.faceLoops(polys, G).map(L => despike(L.map(moveV))), T = loops.length ? planarLoopsTris(loops, q.n) : null;
+    if (!T) return no(4);
+    out.push(...T);
+  }
+  if (bad) return no(9);
+  if (!(KK.signedVolume(out) > 0)) return no(5);
+  return out;
+}
 function offsetFace(polys, f) {
+  if (f.kind === 'cyl') { const m = cylRadialMove(polys, f); if (m) return m; }
   let out = polys;
   for (const s of offsetFaceTool(polys, f)) out = KK.boolean(out, s.tool, s.op);
   if (!out.length) throw new Error('Úprava plochy by odstranila celé těleso');
@@ -5367,7 +5465,7 @@ function makeRebuilder() {
   };
 }
 
-return { unionOutlines, texCellsCyl, textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, rayExit, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, TO_SIZES, toDefaults, suggestTO, twistTool, pointInside, closureTool, closureDefaults, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
+return { unionOutlines, texCellsCyl, textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, rayExit, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, cylRadialMove, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, TO_SIZES, toDefaults, suggestTO, twistTool, pointInside, closureTool, closureDefaults, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
 })();
 
 
