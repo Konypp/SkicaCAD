@@ -7198,6 +7198,24 @@ function startThread(editIndex, f, preset) {
       if (top !== bot) { this.fromEnd = fc.internal ? top : bot; dlg.set('from', this.fromEnd ? 'b' : 'a'); }
       this.calcOff();
     },
+    /* heights to go with the other part. On a box / neck (outside face): the lid's hollow must hold what is cut or added in it
+       (need, from its top) and stay clear of a ledge under the neck. On a lid (inside face): the neck / box must reach past the
+       lid's skirt (and past its own thread: needBox). Measured from the rim / the lid's top, the chamfer included */
+    heightNote(need, needBox) {
+      const fc = this.face, b = bodyById(this.body); if (!fc || !b) return { text: '' };
+      const span = fc.len + (this.refOff || 0), r1 = x => fmtc(Math.ceil(x * 100 - 1e-6) / 100, 2), f1 = x => fmtc(Math.floor(x * 100 + 1e-6) / 100, 2);
+      if (fc.internal) {
+        const box = Math.max(span + 0.5, needBox || 0);
+        return { text: ` ${this.kind === 'to' ? 'Hrdlo' : 'Krabička'} musí od okraje k lemu pod ${this.kind === 'to' ? 'ním' : 'uzávěrem'} měřit aspoň ${r1(box)} mm (dutina víčka je ${f1(span)} mm).` };
+      }
+      /* a ledge under the neck: material just past the face's far end, outside the face */
+      const ax = K.vnorm(fc.ax), zf = this.fromEnd ? -0.3 : fc.len + 0.3, e0 = K.vnorm(Math.abs(ax[2]) < 0.9 ? K.cross([0, 0, 1], ax) : K.cross([1, 0, 0], ax)), e1 = K.cross(ax, e0);
+      const ledge = [0, 1, 2, 3].filter(i => { const a = Math.PI / 2 * i + 0.4; return Engine.pointInside(b.polys, K.vadd(K.vadd(fc.c, K.vmul(ax, zf)), K.vadd(K.vmul(e0, Math.cos(a) * (fc.r + 0.5)), K.vmul(e1, Math.sin(a) * (fc.r + 0.5))))); }).length >= 2;
+      if (!ledge) return { text: ` Dutina víčka hluboká aspoň ${r1(need)} mm.` };
+      const max = span - 0.5;
+      if (need > max + 1e-6) return { text: ` Lem pod ${this.kind === 'to' ? 'hrdlem' : 'uzávěrem'} je ${f1(span)} mm od okraje.`, warn: `Víčko potřebuje dutinu hlubokou ${r1(need)} mm, ale lem je už ${f1(span)} mm od okraje – zvyšte ${this.kind === 'to' ? 'hrdlo' : 'krabičku nad lemem'} aspoň o ${r1(need - max)} mm nebo zmenšete vzdálenost od okraje. ` };
+      return { text: ` Dutina víčka hluboká ${r1(need)}–${f1(max)} mm (víc už by víčko dosedlo na lem ${f1(span)} mm pod okrajem).` };
+    },
     offNote() { return this.refOff > 0.02 ? (this.face.internal ? ` · dno víčka je ${fmtc(this.refOff, 2)} mm za koncem plochy (měří se od dna)` : ` · okraj je ${fmtc(this.refOff, 2)} mm nad koncem plochy (měří se od okraje)`) : ''; },
     /* the rim (a box's top, a lid's inside top) may lie past the face's end – a chamfer or a rounding between them;
        distances count from the rim, as on the other part. Measured along the axis in four places, the middle value kept */
@@ -7299,6 +7317,12 @@ function startThread(editIndex, f, preset) {
         : (fc.internal ? `Krabička k tomuto víčku: vnější Ø${fmtc(2 * (fc.r - this.tol), 2)}, lem ${fmtc(c.h, 2)} mm, ${fmtc(c.d, 2)} mm od okraje.`
           : `Víčko k této krabičce: vnitřní Ø${fmtc(2 * (fc.r + this.tol), 2)}, lem ${fmtc(c.h, 2)} mm, ${fmtc(c.d, 2)} mm od dna víčka.`);
       let warn = '';
+      /* how deep the lid's hollow is to be (a box) / how tall the box above a ledge (a lid) */
+      let hgt = '';
+      if (K2 !== 'mag') {
+        const tl = this.tol, need = BAY ? c.d + c.z + tl + 0.5 : K2 === 'snap' ? c.d + 0.3 + tl + c.h + 0.1 + 0.3 + 0.5 : c.d + 0.9 + 3 * c.h + 0.2;
+        const H = this.heightNote(need, null); hgt = H.text; if (H.warn) warn += H.warn;
+      }
       if (K2 === 'mag') { if (!fc.internal && this.wall != null && this.wall < c.w + 1.2) warn = `Stěna krabičky (${fmtc(this.wall, 2)} mm) je na magnet Ø${fmtc(c.w, 2)} tenká – zesilte okraj nebo zvolte menší magnet. `; }
       else if (K2 !== 'tabs' && fc.internal && this.wall != null && this.wall < (BAY ? c.h : c.h + 0.1) + 0.8) warn = `Stěna víčka (${fmtc(this.wall, 2)} mm) je na drážku slabá. `;
       dlg.set('n', warn + 'Počítám náhled…'); dlg.okEnabled(false); requestRender();
@@ -7310,7 +7334,7 @@ function startThread(editIndex, f, preset) {
           if (T.add) G.preview.add(previewMesh(T.add, 'join'));
           for (const q of T.cuts) G.preview.add(previewMesh(q, 'cut'));
           this.tool = T;
-          dlg.set('n', (warn ? '!' + warn : '') + (T.add ? 'Modře je přidaný materiál. ' : 'Červeně je odebraný materiál. ') + pair); dlg.okEnabled(true);
+          dlg.set('n', (warn ? '!' + warn : '') + (T.add ? 'Modře je přidaný materiál. ' : 'Červeně je odebraný materiál. ') + pair + hgt); dlg.okEnabled(true);
         } catch (e) { dlg.set('n', '!' + e.message); }
         requestRender();
       }, 150);
@@ -7326,6 +7350,7 @@ function startThread(editIndex, f, preset) {
         : `Víčko k tomuto hrdlu: vnitřní Ø${fmtc(2 * (fc.r + t.h + this.tol), 2)}, ${t.n} výstupků hloubky ${fmtc(t.h, 2)} mm, ${fmtc(t.d, 2)} mm od dna víčka.`;
       let warn = '';
       if (fc.internal && this.wall != null && this.wall < 1) warn = `Stěna víčka (${fmtc(this.wall, 2)} mm) je na výstupky slabá. `;
+      const tip = Math.max(0.4, 0.2 * t.h), H = this.heightNote(t.d + 1.6 * t.h + tip + 0.1, t.d + this.tol + t.h + 0.3); if (H.warn) warn += H.warn;
       if (!fc.internal && t.w > 0 && 360 / t.n - t.a < 15) warn += 'Mezi chody zbývá málo místa – výstupky víčka mezi ně nemusí projít. ';
       dlg.set('n', warn + 'Počítám náhled…'); dlg.okEnabled(false); requestRender();
       this.timer = setTimeout(() => {
@@ -7334,7 +7359,7 @@ function startThread(editIndex, f, preset) {
         try {
           this.tool = Engine.twistTool(this.feature());
           G.preview.add(previewMesh(this.tool, 'join'));
-          dlg.set('n', (warn ? '!' + warn : '') + 'Modře je přidaný materiál. ' + pair); dlg.okEnabled(true);
+          dlg.set('n', (warn ? '!' + warn : '') + 'Modře je přidaný materiál. ' + pair + H.text); dlg.okEnabled(true);
         } catch (e) { dlg.set('n', '!' + e.message); }
         requestRender();
       }, 150);

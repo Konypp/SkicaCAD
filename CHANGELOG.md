@@ -1,5 +1,12 @@
 # Changelog
 
+## Beta 2.99
+
+- Uzávěr víčka ukazuje výšky pro protikus.
+  - Na hrdle nebo krabičce: jak hluboká má být dutina víčka, například „Dutina víčka hluboká 9,44–9,49 mm“. Spodní mez je místo, kde končí výstupky nebo drážky. Horní mez hlídá, aby víčko nedosedlo na lem pod hrdlem dřív než okraj hrdla na dno víčka.
+  - Na víčku: jak vysoké musí být hrdlo nebo krabička od okraje k lemu.
+  - Když se víčko na hrdlo nevejde, dialog upozorní, o kolik hrdlo zvýšit.
+
 ## Beta 2.98
 
 - Uzávěr víčka: nový parametr **Natočení**, který pootočí chody, výstupky, čepy, jazýčky nebo magnety kolem osy.
