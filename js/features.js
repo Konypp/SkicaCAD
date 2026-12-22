@@ -3849,6 +3849,31 @@ function sealCracks(P0, rounds = 3) {
   const res = add.length ? out.concat(add) : out;
   return rounds > 1 ? sealCracks(res, rounds - 1) : res;
 }
+/* small flat holes left in a mesh (e.g. the end of a bevel stopping against a wall that leans by a hair: its end triangle
+   no longer lies in the wall) are filled; a hole that is not flat or longer round than maxPer is left alone */
+function fillSmallHoles(P, maxPer) {
+  const dir = new Map(), pt = new Map();
+  for (const p of P) for (let i = 0; i < p.v.length; i++) { const a = KK.qk(p.v[i]), b = KK.qk(p.v[(i + 1) % p.v.length]); pt.set(a, p.v[i]); const k = a + '>' + b; dir.set(k, (dir.get(k) || 0) + 1); }
+  const next = new Map(); let open = 0;
+  for (const [k, n] of dir) { const i = k.indexOf('>'), a = k.slice(0, i), b = k.slice(i + 1); if (n - (dir.get(b + '>' + a) || 0) > 0) { if (!next.has(a)) next.set(a, []); next.get(a).push(b); open++; } }
+  if (!open) return P;
+  const add = [];
+  for (const [s0] of next) {
+    while (next.get(s0).length) {
+      const L = [s0]; let cur = next.get(s0).pop(), g = 0;
+      while (cur !== s0 && g++ < 500) { const nx = next.get(cur); if (!nx || !nx.length) break; L.push(cur); cur = nx.pop(); }
+      if (cur !== s0 || L.length < 3) continue;
+      const V = L.map(k => pt.get(k)).reverse();
+      let per = 0; const nv = [0, 0, 0];
+      for (let i = 0; i < V.length; i++) { const a = V[i], b = V[(i + 1) % V.length]; per += KK.vlen(KK.vsub(b, a)); nv[0] += (a[1] - b[1]) * (a[2] + b[2]); nv[1] += (a[2] - b[2]) * (a[0] + b[0]); nv[2] += (a[0] - b[0]) * (a[1] + b[1]); }
+      if (per > maxPer || KK.vlen(nv) < 1e-9) continue;
+      const n = KK.vnorm(nv), w = KK.vdot(n, V[0]);
+      if (V.some(v => Math.abs(KK.vdot(n, v) - w) > 2e-3)) continue;
+      const T = planarLoopsTris([V], n); if (T) add.push(...T);
+    }
+  }
+  return add.length ? P.concat(add) : P;
+}
 function toolForText(f) {
   if (!String(f.s || '').trim()) throw new Error('Napište text');
   if (!(Number(f.h) > 0)) throw new Error('Výška písmen musí být kladná');
@@ -5180,7 +5205,7 @@ function step(state, f) {
       const res = KK.modifyEdges(b.polys, sel, f.type, r);
       if (res.err) throw new Error(res.err);
       /* hairline gaps (a few thousandths of a mm) where a rounding swept round an earlier bevel meets the floor are closed */
-      out = bodies.map(x => (x === b ? { ...x, polys: sealCracks(res.polys) } : x));
+      out = bodies.map(x => (x === b ? { ...x, polys: fillSmallHoles(sealCracks(res.polys), 8 * r + 4) } : x));
       break;
     }
     case 'combine': {

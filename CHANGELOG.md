@@ -1,5 +1,10 @@
 # Changelog
 
+## Beta 3.05
+
+- Zkosení nebo zaoblení, které končí u stěny skloněné o nepatrný úhel, nechávalo na konci malý trojúhelníkový otvor. Teď se zaplní. Příkladem je stěna ze skici s bodem −70,9775 místo −71.
+- Malé rovinné otvory, které po zkosení nebo zaoblení zůstanou, se automaticky uzavřou.
+
 ## Beta 3.04
 
 - Oprava zaoblení vnitřních svislých hran nad zkoseným nebo zaobleným dnem.
