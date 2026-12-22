@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 3.01
+
+- Sloučit plochy spojí jakékoli rovinné plochy jednoho tělesa, které leží v jedné rovině a navazují na sebe, nejen části z Rozdělit plochu.
+  - Plochy, které aplikace brala jako samostatné, se spojí do jedné plochy. Bývá to typicky u importovaného STL nebo u ploch, které se potkávají jen bodem uprostřed hrany.
+  - Plochy, které jsou mimo rovinu jen nepatrně, se srovnají do společné roviny. Dovoleno je nejvýš 2° a 0,2 mm.
+  - Plochy v různých rovinách nebo plochy, které se nedotýkají, aplikace odmítne a napíše proč.
+- „Sloučit s…“ je v liště u každé rovinné plochy.
+
 ## Beta 3.00
 
 - Plochy › **Sloučit plochy** zruší dělicí čáry z nástroje Rozdělit plochu mezi vybranými částmi plochy.

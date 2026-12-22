@@ -4612,7 +4612,7 @@ function syncFaceBar() {
   if (key === faceBarKey) return;
   faceBarKey = key; bar.hidden = !show; document.body.classList.toggle('has-facebar', !!show); if (!show) { bar.innerHTML = ''; return; }
   const pl = selFace.kind === 'plane', acts = list.length > 1 ? multiFaceActs(list) : !pl && selFace.cyl.partial ? [['pressm', 'Posunout plochu', 'pressface']] : pl
-    ? [['model', 'Modelovat', 'faceedit'], ['ext', 'Vysunout', 'extrude'], ['press', 'Posunout plochu', 'pressface'], ['split', 'Rozdělit plochu', 'splitface'], ...(selFace.clip ? [['mergeone', 'Sloučit s…', 'mergefaces']] : []), ['bend', 'Ohnout', 'bendface'], ['ribs', 'Žebra', 'ribs'], ['al', 'Zarovnat k…', 'center'], ['sk', 'Skica z plochy', 'sketchi'], ['esk', 'Prázdná skica', 'sketch']]
+    ? [['model', 'Modelovat', 'faceedit'], ['ext', 'Vysunout', 'extrude'], ['press', 'Posunout plochu', 'pressface'], ['split', 'Rozdělit plochu', 'splitface'], ['mergeone', 'Sloučit s…', 'mergefaces'], ['bend', 'Ohnout', 'bendface'], ['ribs', 'Žebra', 'ribs'], ['al', 'Zarovnat k…', 'center'], ['sk', 'Skica z plochy', 'sketchi'], ['esk', 'Prázdná skica', 'sketch']]
     : [['press', selFace.cyl.internal ? 'Průměr otvoru' : 'Změnit průměr', 'pressface'], ['ribs', 'Žebra', 'ribs'], ['al', 'Zarovnat k…', 'center'], ['thr', 'Závit', 'thread']];
   bar.innerHTML = `<span class="fb-t"></span><div class="fb-a">${acts.map(([k, l, ic]) => `<button class="fb-b" data-fb="${k}"><span class="ico">${svg(ic, 18)}</span>${l}</button>`).join('')}<button class="ibtn" data-fb="x" aria-label="Zrušit výběr plochy" title="Zrušit výběr plochy">${svg('close', 16)}</button></div>`;
   $('.fb-t', bar).textContent = list.length > 1 ? multiFaceText(list) : faceText(selFace);
@@ -4622,17 +4622,18 @@ function multiFaceActs(list) {
   const flat = list.every(f => f.kind === 'plane' && !f.smooth), one = list.every(f => f.bodyId === list[0].bodyId);
   return !one ? [] : flat ? [...(mergeable(list) ? [['merge', 'Sloučit plochy', 'mergefaces']] : []), ['model', 'Modelovat', 'faceedit'], ['pressm', 'Posunout plochy', 'pressface'], ['shellm', 'Skořepina s otevřenými plochami', 'shell']] : [['pressm', 'Posunout plochy', 'pressface']];
 }
-/* pieces of one flat face parted by Rozdělit plochu (same plane, same face, at least one of them cut off by a dividing line) */
+/* flat faces that can become one: pieces parted by Rozdělit plochu, or separate faces in one plane that touch */
 function mergeable(list) {
   if (list.length < 2 || !list.every(f => f.kind === 'plane' && f.bodyId === list[0].bodyId)) return false;
-  const a = list[0]; return list.some(f => f.clip) && list.every(f => f.group[0] === a.group[0] && f.group.length === a.group.length && Math.abs(f.w - a.w) < 1e-6 && K.vdot(f.n, a.n) > 0.9999) && new Set(list.map(faceKey)).size === list.length;
+  /* any flat faces of one body lying in (nearly) one plane: the engine checks they touch */
+  const a = list[0]; return list.every(f => K.vdot(f.n, a.n) > Math.cos(2 * Math.PI / 180)) && new Set(list.map(faceKey)).size === list.length;
 }
 /* Sloučit plochy: a point inside each picked piece goes into the feature; the engine drops the lines that part them */
 let mergePick = null;
 function mergeFaces(list) {
-  if (cmd || !mergeable(list)) { toast('Sloučit jde jen části jedné plochy rozdělené nástrojem Rozdělit plochu – vyberte je s Ctrl (Cmd).'); return; }
+  if (cmd || !mergeable(list)) { toast('Sloučit jde jen rovinné plochy jednoho tělesa ležící v jedné rovině – vyberte je s Ctrl (Cmd).'); return; }
   const r6 = x => Math.round(x * 1e6) / 1e6, inside = fc => { const v = facePolys(fc)[0].v; return v.reduce((s, p) => K.vadd(s, K.vmul(p, 1 / v.length)), [0, 0, 0]).map(r6); };
-  const f = { id: newId(), type: 'mergefaces', body: list[0].bodyId, n: list[0].n.map(r6), w: r6(list[0].w), pts: list.map(inside) };
+  const f = { id: newId(), type: 'mergefaces', body: list[0].bodyId, faces: list.map(fc => ({ p: inside(fc), n: fc.n.map(r6), w: r6(fc.w) })) };
   doc.features.splice(doc.marker, 0, f); doc.marker++;
   selFace = null; selFaces = [];
   pushHist(); saveDoc();

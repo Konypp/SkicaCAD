@@ -5390,23 +5390,53 @@ function step(state, f) {
       break;
     }
     case 'mergefaces': {
-      /* Sloučit plochy: the dividing lines (from Rozdělit plochu) that part the picked pieces of one flat face go away.
-         A line runs across the whole face, so pieces beyond the picked ones that it parted join too */
+      /* Sloučit plochy: picked flat faces in one plane become one face.
+         – pieces of a face split by Rozdělit plochu: the dividing lines between them go away (a line runs across the whole
+           face, so pieces beyond the picked ones that it parted join too);
+         – separate faces lying in one plane and touching (an import, faces meeting at T-joints, a hair off the plane):
+           their corners are laid onto one common plane and the joints between them closed, so they read as one face */
       const b = bodies.find(x => x.id === f.body);
       if (!b) throw new Error('Těleso neexistuje');
-      const n = f.n.map(Number), w = Number(f.w), pts = (f.pts || []).map(p => p.map(Number));
-      if (pts.length < 2) throw new Error('Vyberte aspoň dvě části plochy');
-      const group = KK.planarFace(b.polys, n, w, pts[0]);
-      if (!group || pts.some(p => { if (Math.abs(KK.vdot(n, p) - w) > 1e-3) return true; const g = KK.planarFace(b.polys, n, w, p); return !g || g[0] !== group[0] || g.length !== group.length; })) throw new Error('Vybrané části neleží na jedné rozdělené ploše');
-      const gs = new Set(group), seams = b.seams || [];
+      const faces = (f.faces || (f.pts || []).map(p => ({ p, n: f.n, w: f.w }))).map(q => ({ p: q.p.map(Number), n: KK.vnorm(q.n.map(Number)), w: Number(q.w) }));
+      if (faces.length < 2) throw new Error('Vyberte aspoň dvě plochy');
+      const groups = faces.map(q => (Math.abs(KK.vdot(q.n, q.p) - q.w) > 2e-3 ? null : KK.planarFace(b.polys, q.n, q.w, q.p)));
+      if (groups.some(g => !g)) throw new Error('Plocha nebyla nalezena');
+      /* the common plane: area-weighted over all picked faces */
+      const all = [...new Set(groups.flat())];
+      let N = [0, 0, 0], C = [0, 0, 0], A = 0;
+      for (const i of all) { const q = b.polys[i], a = KK.surfaceArea([q]); N = KK.vadd(N, KK.vmul(q.n, a)); let c = [0, 0, 0]; for (const v of q.v) c = KK.vadd(c, KK.vmul(v, 1 / q.v.length)); C = KK.vadd(C, KK.vmul(c, a)); A += a; }
+      N = KK.vnorm(N); C = KK.vmul(C, 1 / A); const W = KK.vdot(N, C);
+      const tilt = Math.max(...faces.map(q => Math.acos(Math.min(1, KK.vdot(q.n, N))) * 180 / Math.PI));
+      let off = 0; for (const i of all) for (const v of b.polys[i].v) off = Math.max(off, Math.abs(KK.vdot(N, v) - W));
+      if (tilt > 2 || off > 0.2) throw new Error(`Plochy neleží v jedné rovině (odklon ${Math.round(tilt * 10) / 10}°, odstup ${Math.round(off * 100) / 100} mm)`);
+      /* 1) dividing lines between the picked pieces */
+      const gs = new Set(all), seams = b.seams || [];
       const side = (q, p) => (q.pts ? inPoly3(curveRegion(q), q.n, p) : KK.vdot(seamPlane(q).m, p) - seamPlane(q).d >= 0);
       const keep = seams.filter(q => {
-        if (KK.vdot(q.n, n) < 0.9999 || Math.abs(q.w - w) > 2e-3) return true;
+        if (KK.vdot(q.n, N) < 0.9995 || Math.abs(q.w - W) > 0.2) return true;
         const g = seamPatch(b.polys, q); if (!g || !g.some(i => gs.has(i))) return true;
-        const s0 = side(q, pts[0]); return pts.every(p => side(q, p) === s0);
+        const s0 = side(q, faces[0].p); return faces.every(x => side(q, x.p) === s0);
       });
-      if (keep.length === seams.length) throw new Error('Vybrané části nedělí žádná dělicí čára');
-      out = bodies.map(x => (x === b ? { ...x, seams: keep } : x));
+      /* 2) separate faces: one plane, joints closed */
+      const same = groups.every(g => g.length === groups[0].length && g.every(i => groups[0].includes(i)));
+      let polys = b.polys;
+      if (!same) {
+        const onPlane = new Set(); for (const i of all) for (const v of b.polys[i].v) onPlane.add(KK.qk(v));
+        const put = v => (onPlane.has(KK.qk(v)) ? KK.vsub(v, KK.vmul(N, KK.vdot(N, v) - W)) : v), moved = off > 1e-7;
+        const next = [];
+        b.polys.forEach((q, i) => {
+          if (!moved || !q.v.some(v => onPlane.has(KK.qk(v)))) { next.push(q); return; }
+          const V = q.v.map(put);
+          if (gs.has(i)) { const np = KK.mkPoly(V); if (np) next.push(np); return; }
+          /* a neighbour whose corner moved a hair: as triangles, so it stays flat */
+          for (let k = 1; k < V.length - 1; k++) { const t = KK.mkPoly([V[0], V[k], V[k + 1]]); if (t) next.push(t); }
+        });
+        polys = sealCracks(KK.weldT(next)); /* the faces' edges meet at T-joints: a corner of one goes into the other's edge */
+        const G = KK.planarFace(polys, N, W, KK.vsub(faces[0].p, KK.vmul(N, KK.vdot(N, faces[0].p) - W)));
+        const inG = p => { const pp = KK.vsub(p, KK.vmul(N, KK.vdot(N, p) - W)); const g2 = KK.planarFace(polys, N, W, pp); return g2 && G && g2.length === G.length && g2.includes(G[0]); };
+        if (!G || !faces.every(x => inG(x.p))) throw new Error('Vybrané plochy na sebe nenavazují');
+      } else if (keep.length === seams.length) throw new Error('Vybrané plochy už jsou jedna plocha');
+      out = bodies.map(x => (x === b ? { ...x, polys, seams: keep } : x));
       break;
     }
     case 'blob':
