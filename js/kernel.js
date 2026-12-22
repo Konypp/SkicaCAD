@@ -1334,7 +1334,15 @@ function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner =
        almost tangentially near the faces and the bottom, and a cut that only grazes it leaves slivers */
     /* it starts 0.05 mm above the end, 0.03 mm into the face, so it does not run along the earlier treatment's top line */
     /* behind the new surface the slice reaches past the corner line (inner) or a little into the open (outer) */
-    const mb = inner ? vlen(vsub(vsub(S, vmul(t, vdot(vsub(S, E), t))), E)) + 0.2 : m;
+    /* inner: only as far behind the new surface as it takes to get behind a face (into the material) and 0.3 mm on:
+       a fixed reach of the corner's distance went straight through a thin wall beside the corner (2 mm wall, 2 mm fillet) */
+    let mb = m;
+    if (inner) {
+      /* the added material fills the wedge in front of both faces: going in, it ends at the first face crossed */
+      const v = vmul(N, sg), SE = vsub(S, E); let tOut = Infinity;
+      for (const n of [fr.n1, fr.n2]) { const dn = vdot(n, v); if (dn < -1e-6) tOut = Math.min(tOut, Math.max(0, -vdot(n, SE) / dn)); }
+      mb = Math.min(vlen(vsub(SE, vmul(t, vdot(SE, t)))) + 0.2, (isFinite(tOut) ? tOut : 0) + 0.3);
+    }
     const P = [vadd(S, vmul(u, -0.05)), vadd(vadd(S, vmul(N, -0.03 * sg)), vmul(u, -0.05))];
     for (let j = 1; j < C.length; j++) {
       const a0 = C[Math.max(0, j - 1)], a1 = C[Math.min(C.length - 1, j + 1)], tl = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) || 1;

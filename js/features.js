@@ -5179,7 +5179,8 @@ function step(state, f) {
       if (!sel.length) throw new Error('Vyberte hrany');
       const res = KK.modifyEdges(b.polys, sel, f.type, r);
       if (res.err) throw new Error(res.err);
-      out = bodies.map(x => (x === b ? { ...x, polys: res.polys } : x));
+      /* hairline gaps (a few thousandths of a mm) where a rounding swept round an earlier bevel meets the floor are closed */
+      out = bodies.map(x => (x === b ? { ...x, polys: sealCracks(res.polys) } : x));
       break;
     }
     case 'combine': {

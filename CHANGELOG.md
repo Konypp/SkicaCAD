@@ -1,5 +1,12 @@
 # Changelog
 
+## Beta 3.04
+
+- Oprava zaoblení vnitřních svislých hran nad zkoseným nebo zaobleným dnem.
+  - U tenké stěny dřív kousek přidaného materiálu vylezl stěnou ven. Šlo například o stěnu 2 mm se zaoblením 2 mm, u stěny 4 mm se to nedělo.
+  - Teď sahá přidaný materiál za plochy jen o 0,3 mm, bez ohledu na tloušťku stěny.
+- Roh, kde zaoblení navazuje na zkosení dna, se vytvoří celý i u malých poloměrů (1 mm). Vlasové škvíry se po zaoblení i zkosení uzavírají.
+
 ## Beta 3.03
 
 - Ovládání pohledu zblízka už nezpomaluje.
