@@ -1,5 +1,12 @@
 # Changelog
 
+## Beta 3.03
+
+- Ovládání pohledu zblízka už nezpomaluje.
+  - Kolečko myši přibližuje k bodu pod kurzorem, ne ke středu otáčení. Krok je vždy stejný podíl vzdálenosti, takže přiblížení nevázne ani u malých detailů. Zastaví se 1 mm před plochou.
+  - Stisk na těleso přesune střed otáčení do hloubky stisknutého místa, aniž by se pohled pohnul. Posun pak jede rychlostí té plochy a otáčení se točí kolem bodu v její hloubce.
+  - Platí to v perspektivním i v rovnoběžném pohledu.
+
 ## Beta 3.02
 
 - Oprava zaoblení vnitřní hrany, která končí tam, kde je vedlejší stěna nižší (například vnitřní roh, kde jedna stěna převyšuje druhou).

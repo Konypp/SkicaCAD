@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 3.02, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 3.03, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -36,7 +36,7 @@ Návrhy se ukládají automaticky, ale jen v prohlížeči daného zařízení. 
 
 ## 2. Ovládání pohledu
 
-Myší otáčíte levým tlačítkem, posouváte prostředním nebo pravým a přibližujete kolečkem. Na dotykové obrazovce otáčíte jedním prstem, dvěma prsty posouváte a roztahováním přibližujete. Šipky na klávesnici bez vybraného tělesa posouvají pohled (Shift = větší krok).
+Myší otáčíte levým tlačítkem, posouváte prostředním nebo pravým a přibližujete kolečkem – k bodu pod kurzorem, takže se k detailu dostanete rovnou. Stisk na těleso nastaví střed otáčení do hloubky stisknutého místa, posun i otáčení proto zblízka nezpomalují. Na dotykové obrazovce otáčíte jedním prstem, dvěma prsty posouváte a roztahováním přibližujete. Šipky na klávesnici bez vybraného tělesa posouvají pohled (Shift = větší krok).
 
 Klepnutím na stěnu, hranu nebo roh kostky pohledů přepnete na odpovídající pohled; tlačítko domů vrátí výchozí izometrický pohled.
 

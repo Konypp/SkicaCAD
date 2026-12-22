@@ -178,7 +178,7 @@ const controls = new THREE.OrbitControls(persp, dom);
 controls.screenSpacePanning = true;
 /* mouse: left drag rotates, middle or right drag pans, the wheel zooms; Shift + left drag selects with a rubber band */
 controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
-controls.minDistance = 1; controls.maxDistance = 6000; controls.minZoom = 0.02; controls.maxZoom = 80;
+controls.minDistance = 0.05; controls.maxDistance = 6000; controls.minZoom = 0.02; controls.maxZoom = 80;
 controls.rotateSpeed = 0.8; controls.zoomSpeed = 1.1;
 controls.target.set(0, 0, 10);
 controls.update();
@@ -721,6 +721,51 @@ function fitView(dir, instant) {
 }
 const VIEW_ISO = new V3(1, -1.25, 0.95);
 controls.addEventListener('change', () => requestRender());
+
+/* ---------- navigation that keeps its pace up close ----------
+   The orbit controls rotate and pan about their target and zoom towards it, at a speed set by the distance to it. After a
+   while of working the target is often far from the detail looked at (or the camera almost on it): panning crawls and the
+   wheel hardly moves. So:
+   – a press on a body puts the target at the depth of the point pressed, straight ahead (the view does not move): panning
+     then follows that surface and rotating turns about a point at its depth;
+   – the wheel zooms towards the point under the pointer (on a body: that point; elsewhere: at the target's depth), in steps
+     of the same share of the distance to it, and the target moves along to that depth. */
+function navAnchor(ev) {
+  if (anim) return;
+  const h = hitBodies(ev); if (!h) return;
+  const c = cam(), dir = controls.target.clone().sub(c.position).normalize(), depth = h.point.clone().sub(c.position).dot(dir);
+  if (!(depth > 0.2)) return;
+  controls.target.copy(c.position).addScaledVector(dir, depth);
+  controls.update();
+}
+dom.addEventListener('pointerdown', e => { if (e.button === 0 && e.shiftKey) return; if (controls.enabled) navAnchor(e); }, true);
+dom.addEventListener('wheel', e => {
+  if (!controls.enabled || !controls.enableZoom || anim) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+  if (!dy) return;
+  const s = Math.pow(0.95, -controls.zoomSpeed * Math.max(-4, Math.min(4, dy / 100))); /* > 1: away */
+  const c = cam(), ndc = evNdc(e), dir = controls.target.clone().sub(c.position).normalize();
+  const h = hitBodies(e); ray.setFromCamera(ndc, c);
+  if (!isOrtho) {
+    let P = h ? h.point.clone() : null;
+    if (!P) { const d0 = controls.target.clone().sub(c.position).dot(dir), rd = ray.ray.direction; P = c.position.clone().addScaledVector(rd, d0 / Math.max(1e-6, rd.dot(dir))); }
+    const off = c.position.clone().sub(P), L0 = off.length();
+    /* close to a surface the step stops at 1 mm from it (the near clipping plane lies at 0.5 mm) */
+    let L = Math.min(controls.maxDistance, L0 * s); if (s < 1) L = Math.max(L, Math.min(L0, 1));
+    c.position.copy(P).addScaledVector(off.normalize(), L);
+    const depth = P.clone().sub(c.position).dot(dir);
+    controls.target.copy(c.position).addScaledVector(dir, Math.max(depth, 0.2));
+  } else {
+    /* flat projection: the scale changes and the point under the pointer stays where it is */
+    const W0 = new V3(ndc.x, ndc.y, 0).unproject(c);
+    c.zoom = Math.max(controls.minZoom, Math.min(controls.maxZoom, c.zoom / s)); c.updateProjectionMatrix();
+    const W1 = new V3(ndc.x, ndc.y, 0).unproject(c), sh = W0.sub(W1);
+    c.position.add(sh); controls.target.add(sh);
+    if (h) { const depth = h.point.clone().sub(c.position).dot(dir); if (depth > 0.2) controls.target.copy(c.position).addScaledVector(dir, depth); }
+  }
+  controls.update(); controls.dispatchEvent({ type: 'change' });
+}, { capture: true, passive: false });
 
 /* ================= view cube ================= */
 const cubeCanvas = $('#viewcube');
@@ -11197,7 +11242,7 @@ function rShot(W, H) {
   return cv ? new Promise(res => cv.toBlob(b => res(b), 'image/png')) : Promise.resolve(null);
 }
 
-if (window.__KOTA_TEST__) window.__kota = { K, rShot, styleBodies, rMakeVideo, rVideoType, gifEncoder, gifPalette, rResolveFace, setRenderMode, get renderOn() { return renderOn; }, get cmd() { return cmd; }, viewTo, startSplitFace, startFaceEdit, threeMfBytes, transform, get idbOk() { return idbOk; }, setFaceMode, faceAtHit, faceToSketch, startPressFace, get selFace() { return selFace; }, set selFace(v) { selFace = v; }, exportZip, exportTris, fileBase, selectAll, startCenter, copySel, pasteClip, duplicateSel, get clip() { return clip; }, sketchHandleAt, startScale, startThread, cylinderAt, startRotate, importFile, startPattern, startMirror, startRevolve, get blobs() { return blobs; }, runCommand, editFeature, okCmd, endCmd, enterSketch, finishSketch, bodyClick, moveMarker, deleteFeature, undo, redo, exportMesh, loadDoc, exampleDoc, emptyDoc, setSketchTool, libList, showStart, makeThumb, libThumb, transform, persp, toPx, startMove, alignDesc,
+if (window.__KOTA_TEST__) window.__kota = { scene, renderer, render, G, controls, cam,  K, rShot, styleBodies, rMakeVideo, rVideoType, gifEncoder, gifPalette, rResolveFace, setRenderMode, get renderOn() { return renderOn; }, get cmd() { return cmd; }, viewTo, startSplitFace, startFaceEdit, threeMfBytes, transform, get idbOk() { return idbOk; }, setFaceMode, faceAtHit, faceToSketch, startPressFace, get selFace() { return selFace; }, set selFace(v) { selFace = v; }, exportZip, exportTris, fileBase, selectAll, startCenter, copySel, pasteClip, duplicateSel, get clip() { return clip; }, sketchHandleAt, startScale, startThread, cylinderAt, startRotate, importFile, startPattern, startMirror, startRevolve, get blobs() { return blobs; }, runCommand, editFeature, okCmd, endCmd, enterSketch, finishSketch, bodyClick, moveMarker, deleteFeature, undo, redo, exportMesh, loadDoc, exampleDoc, emptyDoc, setSketchTool, libList, showStart, makeThumb, libThumb, transform, persp, toPx, startMove, alignDesc,
   cmdSnap, openManual, get doc() { return doc; }, get cur() { return cur; }, get cmd() { return cmd; }, get sk() { return sk; }, get dlg() { return dlg; }, get sel() { return sel; }, meshes, chainsFor };
 })();
 
