@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 3.00
+
+- Plochy › **Sloučit plochy** zruší dělicí čáry z nástroje Rozdělit plochu mezi vybranými částmi plochy.
+  - Na počítači vyberete části s Ctrl (Cmd) a v liště dole zvolíte Sloučit plochy; volba je i v nabídce pravého tlačítka.
+  - Na dotykové obrazovce vyberete jednu část, zvolíte **Sloučit s…** a klepnete na druhou.
+  - Dělicí čára vede přes celou plochu, takže se spojí i další části, které rozdělovala.
+  - Sloučení je krok na časové ose a jde vrátit zpět.
+
 ## Beta 2.99
 
 - Uzávěr víčka ukazuje výšky pro protikus.

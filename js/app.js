@@ -108,6 +108,7 @@ const ICONS = {
   tlast: '<path d="M18 5v14M6 5l9 7-9 7z"/>',
   facemode: '<path class="b" d="M4 9 12 5l8 4-8 4z"/><path d="M4 9 12 5l8 4-8 4zM4 9v7l8 4 8-4V9M12 13v7"/>',
   faceedit: '<path class="b" d="M4 12 12 8l8 4-8 4z"/><path d="M4 12 12 8l8 4-8 4zM4 12v5l8 4 8-4v-5M12 8V2.5M9.8 4.7 12 2.5l2.2 2.2"/>',
+  mergefaces: '<path class="b" d="M4 9 12 5l8 4-8 4z"/><path d="M4 9 12 5l8 4-8 4zM4 9v7l8 4 8-4V9"/><path d="M9 9h6M13 7.5 15 9l-2 1.5"/>',
   splitface: '<path class="b" d="M4 9 12 5l8 4-8 4z"/><path d="M4 9 12 5l8 4-8 4zM4 9v7l8 4 8-4V9"/><path d="M8 7l8 4" stroke-dasharray="2 1.6"/>',
   shell: '<path d="M4 8 12 4l8 4v9l-8 4-8-4z"/><path class="o" d="M7 9.5 12 7l5 2.5v6L12 18l-5-2.5z" style="stroke:var(--orange)"/>',
   hole: '<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><ellipse class="o" cx="12" cy="7" rx="3" ry="1.3" style="stroke:var(--orange)"/><path d="M9 7.5v8M15 7.5v8" stroke-dasharray="2 2" style="stroke:var(--orange)"/>',
@@ -1250,7 +1251,7 @@ function featureTitle(i) {
   let n = 0; for (let j = 0; j <= i; j++) { const g = doc.features[j]; if (g.type === f.type && cl(g) === cl(f)) n++; }
   return (cl(f) ? 'Uzávěr víčka' : Engine.FEATURE_LABEL[f.type]) + ' ' + n;
 }
-const TL_ICON = { spring: 'spring', buckle: 'buckle', libpart: 'articulate', jointpart: 'articulate', articulate: 'articulate', blob: 'blob', skin: 'skin', sweep: 'sweep', loft: 'loft', deform: 'deform', lattice: 'lattice', softmove: 'softmove', subdiv: 'subdiv', sculpt: 'sculpt', remesh: 'remesh', hollow: 'hollow', flatbase: 'flatbase', pegsplit: 'pegsplit', puzzle: 'puzzle', text3d: 'sktext', movefaces: 'pressface', shell: 'shell', hole: 'hole', offsetface: 'pressface', faceedit: 'faceedit', splitface: 'splitface', bendface: 'bendface', ribs: 'ribs', splitbody: 'splitbody', curvecut: 'curvecut', center: 'center', scale: 'scale', thread: 'thread', rotate: 'rotate', revolve: 'revolve', mirror: 'mirror', pattern: 'pattern', import: 'import', sketch: 'sketchi', extrude: 'extrude', box: 'box', cylinder: 'cylinder', sphere: 'sphere', cone: 'cone', torus: 'torus', bolt: 'bolt', nut: 'nut', hinge: 'hinge', latch: 'latch', boxpose: 'simulate', fillet: 'fillet', chamfer: 'chamfer', combine: 'combine', move: 'move', del: 'del' };
+const TL_ICON = { spring: 'spring', buckle: 'buckle', libpart: 'articulate', jointpart: 'articulate', articulate: 'articulate', blob: 'blob', skin: 'skin', sweep: 'sweep', loft: 'loft', deform: 'deform', lattice: 'lattice', softmove: 'softmove', subdiv: 'subdiv', sculpt: 'sculpt', remesh: 'remesh', hollow: 'hollow', flatbase: 'flatbase', pegsplit: 'pegsplit', puzzle: 'puzzle', text3d: 'sktext', movefaces: 'pressface', shell: 'shell', hole: 'hole', offsetface: 'pressface', faceedit: 'faceedit', splitface: 'splitface', mergefaces: 'mergefaces', bendface: 'bendface', ribs: 'ribs', splitbody: 'splitbody', curvecut: 'curvecut', center: 'center', scale: 'scale', thread: 'thread', rotate: 'rotate', revolve: 'revolve', mirror: 'mirror', pattern: 'pattern', import: 'import', sketch: 'sketchi', extrude: 'extrude', box: 'box', cylinder: 'cylinder', sphere: 'sphere', cone: 'cone', torus: 'torus', bolt: 'bolt', nut: 'nut', hinge: 'hinge', latch: 'latch', boxpose: 'simulate', fillet: 'fillet', chamfer: 'chamfer', combine: 'combine', move: 'move', del: 'del' };
 function renderTimeline() {
   const tr = $('#tltrack'); tr.innerHTML = '';
   const m = viewMarker === null ? doc.marker : viewMarker;
@@ -4611,7 +4612,7 @@ function syncFaceBar() {
   if (key === faceBarKey) return;
   faceBarKey = key; bar.hidden = !show; document.body.classList.toggle('has-facebar', !!show); if (!show) { bar.innerHTML = ''; return; }
   const pl = selFace.kind === 'plane', acts = list.length > 1 ? multiFaceActs(list) : !pl && selFace.cyl.partial ? [['pressm', 'Posunout plochu', 'pressface']] : pl
-    ? [['model', 'Modelovat', 'faceedit'], ['ext', 'Vysunout', 'extrude'], ['press', 'Posunout plochu', 'pressface'], ['split', 'Rozdělit plochu', 'splitface'], ['bend', 'Ohnout', 'bendface'], ['ribs', 'Žebra', 'ribs'], ['al', 'Zarovnat k…', 'center'], ['sk', 'Skica z plochy', 'sketchi'], ['esk', 'Prázdná skica', 'sketch']]
+    ? [['model', 'Modelovat', 'faceedit'], ['ext', 'Vysunout', 'extrude'], ['press', 'Posunout plochu', 'pressface'], ['split', 'Rozdělit plochu', 'splitface'], ...(selFace.clip ? [['mergeone', 'Sloučit s…', 'mergefaces']] : []), ['bend', 'Ohnout', 'bendface'], ['ribs', 'Žebra', 'ribs'], ['al', 'Zarovnat k…', 'center'], ['sk', 'Skica z plochy', 'sketchi'], ['esk', 'Prázdná skica', 'sketch']]
     : [['press', selFace.cyl.internal ? 'Průměr otvoru' : 'Změnit průměr', 'pressface'], ['ribs', 'Žebra', 'ribs'], ['al', 'Zarovnat k…', 'center'], ['thr', 'Závit', 'thread']];
   bar.innerHTML = `<span class="fb-t"></span><div class="fb-a">${acts.map(([k, l, ic]) => `<button class="fb-b" data-fb="${k}"><span class="ico">${svg(ic, 18)}</span>${l}</button>`).join('')}<button class="ibtn" data-fb="x" aria-label="Zrušit výběr plochy" title="Zrušit výběr plochy">${svg('close', 16)}</button></div>`;
   $('.fb-t', bar).textContent = list.length > 1 ? multiFaceText(list) : faceText(selFace);
@@ -4619,7 +4620,24 @@ function syncFaceBar() {
 /* actions for several selected faces: move them all by the same distance, or open them in a shell (one body, flat faces) */
 function multiFaceActs(list) {
   const flat = list.every(f => f.kind === 'plane' && !f.smooth), one = list.every(f => f.bodyId === list[0].bodyId);
-  return !one ? [] : flat ? [['model', 'Modelovat', 'faceedit'], ['pressm', 'Posunout plochy', 'pressface'], ['shellm', 'Skořepina s otevřenými plochami', 'shell']] : [['pressm', 'Posunout plochy', 'pressface']];
+  return !one ? [] : flat ? [...(mergeable(list) ? [['merge', 'Sloučit plochy', 'mergefaces']] : []), ['model', 'Modelovat', 'faceedit'], ['pressm', 'Posunout plochy', 'pressface'], ['shellm', 'Skořepina s otevřenými plochami', 'shell']] : [['pressm', 'Posunout plochy', 'pressface']];
+}
+/* pieces of one flat face parted by Rozdělit plochu (same plane, same face, at least one of them cut off by a dividing line) */
+function mergeable(list) {
+  if (list.length < 2 || !list.every(f => f.kind === 'plane' && f.bodyId === list[0].bodyId)) return false;
+  const a = list[0]; return list.some(f => f.clip) && list.every(f => f.group[0] === a.group[0] && f.group.length === a.group.length && Math.abs(f.w - a.w) < 1e-6 && K.vdot(f.n, a.n) > 0.9999) && new Set(list.map(faceKey)).size === list.length;
+}
+/* Sloučit plochy: a point inside each picked piece goes into the feature; the engine drops the lines that part them */
+let mergePick = null;
+function mergeFaces(list) {
+  if (cmd || !mergeable(list)) { toast('Sloučit jde jen části jedné plochy rozdělené nástrojem Rozdělit plochu – vyberte je s Ctrl (Cmd).'); return; }
+  const r6 = x => Math.round(x * 1e6) / 1e6, inside = fc => { const v = facePolys(fc)[0].v; return v.reduce((s, p) => K.vadd(s, K.vmul(p, 1 / v.length)), [0, 0, 0]).map(r6); };
+  const f = { id: newId(), type: 'mergefaces', body: list[0].bodyId, n: list[0].n.map(r6), w: r6(list[0].w), pts: list.map(inside) };
+  doc.features.splice(doc.marker, 0, f); doc.marker++;
+  selFace = null; selFaces = [];
+  pushHist(); saveDoc();
+  refreshBusy(() => { drawFaces(); syncFaceBar(); updateInfo(); const i = doc.features.indexOf(f), e = cur.status && cur.status[i];
+    toast(e ? 'Sloučit nešlo: ' + String(e.message || e) : 'Plochy jsou sloučené.'); });
 }
 function multiFaceText(list) {
   const n = list.length, word = n < 5 ? 'plochy' : 'ploch', area = list.reduce((t, f) => t + (f.kind === 'plane' ? f.area : 0), 0);
@@ -4637,6 +4655,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-fb]'); if (!b || !selFace) return;
   const k = b.dataset.fb, s = selFace, list = faceList();
   if (k === 'model') { setFaceMode(false, true); startFaceEdit(undefined, undefined, list.slice()); return; }
+  if (k === 'merge') { mergeFaces(list.slice()); return; }
+  if (k === 'mergeone') { mergePick = s; toast('Klepněte na část plochy, se kterou ji chcete sloučit.'); return; }
   if (k === 'pressm') startPressFace(undefined, undefined, list.slice());
   else if (k === 'shellm') startShellWith(list.slice());
   else if (k === 'ext') extrudeFace();
@@ -4671,6 +4691,8 @@ function faceHover(e) {
 }
 function faceClick(e) {
   const h = hitBodies(e), f = h ? faceAtHit(h) : null;
+  /* Sloučit s…: the next piece tapped joins the selected one (touch screens have no Ctrl) */
+  if (mergePick) { const a = mergePick; mergePick = null; if (f && faceKey(f) !== faceKey(a)) { mergeFaces([a, f]); return; } toast('Sloučení zrušeno.'); }
   if (e.ctrlKey || e.metaKey) {
     /* Ctrl (Cmd) + click adds the face to the selection, or takes it out again */
     if (f) { const k = faceKey(f), cur0 = faceList().slice(), i = cur0.findIndex(q => faceKey(q) === k); if (i >= 0) cur0.splice(i, 1); else cur0.push(f); selFaces = cur0; selFace = cur0[cur0.length - 1] || null; }
@@ -4699,6 +4721,7 @@ function faceContext(e) {
     ['Vysunout (nové těleso, přidat nebo vyříznout)…', () => extrudeFace(), selFace.kind !== 'plane'],
     [selFace.kind === 'cyl' ? (selFace.cyl.internal ? 'Změnit průměr otvoru…' : 'Změnit průměr…') : 'Posunout plochu (vysunout / zapustit)…', () => startPressFace()],
     ['Rozdělit plochu čarou…', () => startSplitFace(undefined, undefined, selFace), selFace.kind !== 'plane'],
+    ['Sloučit plochy', () => mergeFaces(faceList().slice()), !mergeable(faceList())],
     ['Ohnout plochu kolem hrany…', () => startBendFace(undefined, undefined, selFace), selFace.kind !== 'plane'],
     ['Žebra nebo drážky na ploše…', () => startRibs(undefined, undefined, selFace)],
     ['Skica z plochy (Ctrl+D)', () => faceToSketch(), selFace.kind !== 'plane'],

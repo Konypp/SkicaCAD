@@ -8,7 +8,7 @@ const PLANES = {
   YZ: { o: [0, 0, 0], u: [0, 1, 0], v: [0, 0, 1], n: [1, 0, 0] }
 };
 const FEATURE_LABEL = { spring: 'Pružina', buckle: 'Spona', articulate: 'Kloubový model', blob: 'Měkké spojení', skin: 'Kostra', sweep: 'Tažení po křivce', loft: 'Přechod profilů', deform: 'Deformace', lattice: 'Mřížka', softmove: 'Měkký posun', subdiv: 'Vyhlazení dělením', sculpt: 'Sochání', remesh: 'Přesíťování', hollow: 'Vydutění', flatbase: 'Plochá podstava', pegsplit: 'Konektory', puzzle: 'Rozdělit na díly', libpart: 'Vložený díl', ribs: 'Žebra', jointpart: 'Kloubový spoj', curvecut: 'Rozříznout křivkou', text3d: 'Text', movefaces: 'Posunout plochy', boxpose: 'Poloha krabičky', latch: 'Západka', hinge: 'Pant', shell: 'Skořepina', hole: 'Díra', sketch: 'Skica', extrude: 'Vysunutí', revolve: 'Rotace', box: 'Krychle', cylinder: 'Válec', sphere: 'Koule', cone: 'Kužel', torus: 'Torus',
-  fillet: 'Zaoblení', chamfer: 'Zkosení', combine: 'Kombinovat', move: 'Přesunout', rotate: 'Otočit', center: 'Zarovnat', offsetface: 'Upravit plochu', faceedit: 'Modelovat plochy', splitface: 'Rozdělit plochu', bendface: 'Ohnout plochu', splitbody: 'Rozříznout', thread: 'Závit', texture: 'Textura povrchu', bolt: 'Šroub', nut: 'Matice', scale: 'Měřítko', mirror: 'Zrcadlit', pattern: 'Pole', import: 'Import', del: 'Odstranit těleso' };
+  fillet: 'Zaoblení', chamfer: 'Zkosení', combine: 'Kombinovat', move: 'Přesunout', rotate: 'Otočit', center: 'Zarovnat', offsetface: 'Upravit plochu', faceedit: 'Modelovat plochy', splitface: 'Rozdělit plochu', mergefaces: 'Sloučit plochy', bendface: 'Ohnout plochu', splitbody: 'Rozříznout', thread: 'Závit', texture: 'Textura povrchu', bolt: 'Šroub', nut: 'Matice', scale: 'Měřítko', mirror: 'Zrcadlit', pattern: 'Pole', import: 'Import', del: 'Odstranit těleso' };
 let blobResolver = () => null;
 const blobCache = new Map();
 /* ready-made parts (js/partslib.js): packed meshes, unpacked once */
@@ -5387,6 +5387,26 @@ function step(state, f) {
       const h = q.pts ? { poly: curveRegion(q), n: q.n } : seamPlane(q), A = clipRegion(b.polys, g, [h]), B = clipRegion(b.polys, g, [q.pts ? { ...h, out: true } : { m: KK.vmul(h.m, -1), d: -h.d }]);
       if (KK.surfaceArea(A) < 1e-4 || KK.surfaceArea(B) < 1e-4) throw new Error('Čára plochu nerozdělí, musí plochou procházet');
       out = bodies.map(x => (x === b ? { ...x, seams: (x.seams || []).concat([q]) } : x));
+      break;
+    }
+    case 'mergefaces': {
+      /* Sloučit plochy: the dividing lines (from Rozdělit plochu) that part the picked pieces of one flat face go away.
+         A line runs across the whole face, so pieces beyond the picked ones that it parted join too */
+      const b = bodies.find(x => x.id === f.body);
+      if (!b) throw new Error('Těleso neexistuje');
+      const n = f.n.map(Number), w = Number(f.w), pts = (f.pts || []).map(p => p.map(Number));
+      if (pts.length < 2) throw new Error('Vyberte aspoň dvě části plochy');
+      const group = KK.planarFace(b.polys, n, w, pts[0]);
+      if (!group || pts.some(p => { if (Math.abs(KK.vdot(n, p) - w) > 1e-3) return true; const g = KK.planarFace(b.polys, n, w, p); return !g || g[0] !== group[0] || g.length !== group.length; })) throw new Error('Vybrané části neleží na jedné rozdělené ploše');
+      const gs = new Set(group), seams = b.seams || [];
+      const side = (q, p) => (q.pts ? inPoly3(curveRegion(q), q.n, p) : KK.vdot(seamPlane(q).m, p) - seamPlane(q).d >= 0);
+      const keep = seams.filter(q => {
+        if (KK.vdot(q.n, n) < 0.9999 || Math.abs(q.w - w) > 2e-3) return true;
+        const g = seamPatch(b.polys, q); if (!g || !g.some(i => gs.has(i))) return true;
+        const s0 = side(q, pts[0]); return pts.every(p => side(q, p) === s0);
+      });
+      if (keep.length === seams.length) throw new Error('Vybrané části nedělí žádná dělicí čára');
+      out = bodies.map(x => (x === b ? { ...x, seams: keep } : x));
       break;
     }
     case 'blob':
