@@ -1304,7 +1304,10 @@ function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner =
     if (Math.abs(d1 - d2) > 0.15 + 0.3 * Math.max(d1, d2)) return null;
     prof.push([sv, d1, d2]);
   }
-  if (prof.length < 2 || prof.every(p => Math.max(p[1], p[2]) < 0.01)) return null;
+  /* nothing there but the faces themselves: the slices start a few hundredths inside the material (the loop's offset), so a
+     depth of a few hundredths is no earlier treatment (e.g. an inner edge ending where the wall beside it is lower: past
+     the end there is only the taller wall's face, and sweeping that left a block standing above the lower wall) */
+  if (prof.length < 2 || prof.every(p => Math.max(p[1], p[2]) < 0.08)) return null;
   for (let i = 1; i < prof.length; i++) if (prof[i][1] < prof[i - 1][1] - 0.2 || prof[i][2] < prof[i - 1][2] - 0.2) return null;
   const sLast = prof[prof.length - 1][0], m = 0.3;
   /* outward normal of the new surface at each boundary point: the faces' at the ends, radial on a fillet, the bevel's normal on a chamfer */

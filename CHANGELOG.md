@@ -1,5 +1,11 @@
 # Changelog
 
+## Beta 3.02
+
+- Oprava zaoblení vnitřní hrany, která končí tam, kde je vedlejší stěna nižší (například vnitřní roh, kde jedna stěna převyšuje druhou).
+  - Zaoblení dřív nad nižší stěnou přidalo navíc kvádr až kousek nad vyšší stěnu.
+  - Teď končí rovně v úrovni nižší stěny, stejně jako zkosení.
+
 ## Beta 3.01
 
 - Sloučit plochy spojí jakékoli rovinné plochy jednoho tělesa, které leží v jedné rovině a navazují na sebe, nejen části z Rozdělit plochu.
