@@ -153,6 +153,21 @@ function describe(ch) {
 }
 const r4 = x => Math.round(x * 1e4) / 1e4;
 const near = (p, q, t) => Math.abs(p[0] - q[0]) < t && Math.abs(p[1] - q[1]) < t && Math.abs(p[2] - q[2]) < t;
+/* rounding / bevelling edges, as the step does it. The result is remembered per body (a few at a time): the dialog's
+   preview computes exactly this, and OK then takes it over instead of computing the same again */
+const edgeMemo = new WeakMap();
+function edgeModify(polys, sel, mode, r) {
+  const key = mode + '|' + r + '|' + sel.map(ch => JSON.stringify(describe(ch))).join(';');
+  let m = edgeMemo.get(polys);
+  if (m && m.has(key)) return m.get(key);
+  const res = KK.modifyEdges(polys, sel, mode, r);
+  /* hairline gaps (a few thousandths of a mm) where a rounding swept round an earlier bevel meets the floor are closed */
+  const out = res.err ? { err: res.err } : { polys: fillSmallHoles(sealCracks(res.polys), 8 * r + 4) };
+  if (!m) edgeMemo.set(polys, m = new Map());
+  if (m.size >= 4) m.delete(m.keys().next().value);
+  m.set(key, out);
+  return out;
+}
 function matchEdge(chains, d) {
   const T = 0.02;
   return chains.find(ch => {
@@ -5216,10 +5231,9 @@ function step(state, f) {
       const chains = KK.chainsOf(b.polys), sel = [];
       for (const d of f.edges || []) { const ch = matchEdge(chains, d); if (!ch) throw new Error('Hrana nebyla nalezena'); sel.push(ch); }
       if (!sel.length) throw new Error('Vyberte hrany');
-      const res = KK.modifyEdges(b.polys, sel, f.type, r);
+      const res = edgeModify(b.polys, sel, f.type, r);
       if (res.err) throw new Error(res.err);
-      /* hairline gaps (a few thousandths of a mm) where a rounding swept round an earlier bevel meets the floor are closed */
-      out = bodies.map(x => (x === b ? { ...x, polys: fillSmallHoles(sealCracks(res.polys), 8 * r + 4) } : x));
+      out = bodies.map(x => (x === b ? { ...x, polys: res.polys } : x));
       break;
     }
     case 'combine': {
@@ -5576,7 +5590,7 @@ function makeRebuilder() {
   };
 }
 
-return { unionOutlines, texCellsCyl, textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, rayExit, rayHit, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, cylRadialMove, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, TO_SIZES, toDefaults, suggestTO, twistTool, pointInside, closureTool, closureDefaults, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
+return { unionOutlines, texCellsCyl, textLoops2D, textFrame, textCylFrame, textRegions, wrapProfile, flexHingeTools, applyFlexHinge, texPlaneFace, textureTool, textureApply, texCylLattice, TEX_PATTERNS, texCellsOf, texBand, texWrap, sectionAt, faceEditRun, feStep, feLoopRing, feRegion, feCentre, feInner, ribsTool, curveRegion, inPoly3, LIB_PARTS, libPolys, JOINT_PARTS, jointParts, curveCut, tongueParts, buckleParts, springParts, articulate, orgModify, pegSplit, puzzleSplit, puzzleCounts, orientCandidates, blobTool, skinTool, sweepTool, loftTool, sketchCurves, sketchRegion, mirrorElements, bendFaceTool, halfSpace, cutTool, faceClip, clipRegion, seamSegments, seamPlane, FASTENERS, THIN_NUT, SCREW_HEADS: { slotted: SLOT_HEADS, phillips: PAN_HEADS }, toolForFastener, toolForHinge, toolForText, xformMatrix, latchTools, latchApply, latchLen, hingeDims, boxHingeTools, closedHingeTools, closedHingeResult, applyBoxHinge, CLOSED_PINS, toolForHole, rayExit, rayHit, HOLE_CLEAR, HOLE_CBORE, HOLE_CSINK, shellBody, offsetFace, offsetFaceTool, cylRadialMove, moveFaces, basisFromPlane, THREADS, suggestThread, threadTool, TO_SIZES, toDefaults, suggestTO, twistTool, pointInside, closureTool, closureDefaults, setBlobResolver: fn => { blobResolver = fn; blobCache.clear(); }, toolForRevolve, importPolys, revolveAxis, PLANES, FEATURE_LABEL, regions, closedLoops, describe, matchEdge, edgeModify, step, makeRebuilder, toolForExtrude, toolForPrimitive, eulerMatrix, overlaps };
 })();
 
 

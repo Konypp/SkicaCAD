@@ -220,6 +220,14 @@ function buildBVH(polys) {
   };
   return polys.length ? make(items) : null;
 }
+/* the index of a body that is probed many times in one operation (every edge of a fillet probes the same body); the
+   polygon count guards against a list changed since */
+const bvhCache = new WeakMap();
+function bvhOf(polys) {
+  const c = bvhCache.get(polys);
+  if (c && c.n === polys.length) return c.bvh;
+  const bvh = buildBVH(polys); bvhCache.set(polys, { n: polys.length, bvh }); return bvh;
+}
 function bvhQuery(node, mn, mx, out) {
   if (!node) return out;
   const st = [node];
@@ -275,6 +283,25 @@ function insideSolid(pt, polys, bvh) {
     if (cnt & 1) votes++;
   }
   return votes >= 2;
+}
+/* the distances along a ray at which it crosses the surface, sorted, up to tmax */
+function rayCrossings(pt, d, polys, bvh, tmax) {
+  const out = [];
+  if (!bvh) return out;
+  const inv = d.map(x => (Math.abs(x) > 1e-12 ? 1 / x : 1e12)), st = [bvh];
+  while (st.length) {
+    const n = st.pop();
+    if (!rayHitsBox(n, pt, inv)) continue;
+    if (!n.leaf) { st.push(n.l, n.r); continue; }
+    for (const i of n.leaf) {
+      const q = polys[i], den = vdot(q.n, d);
+      if (Math.abs(den) < 1e-12) continue;
+      const t = (q.w - vdot(q.n, pt)) / den;
+      if (t <= 1e-7 || t > tmax) continue;
+      if (pointInConvex([pt[0] + d[0] * t, pt[1] + d[1] * t, pt[2] + d[2] * t], q, 1e-6)) out.push(t);
+    }
+  }
+  return out.sort((a, b) => a - b);
 }
 function relation(p, q) {
   let pos = 0, neg = 0, on = 0;
@@ -385,7 +412,41 @@ const KEEP = {
   subtract: { a: { out: 1, opp: 1 }, b: { in: 1 } },
   intersect: { a: { in: 1, same: 1 }, b: { in: 1 } }
 };
+/* a small tool against a big body: only the body's polygons near the tool take part (are split, classified and cleaned);
+   the rest lies wholly outside the tool's box, so for union and subtract it is kept as it is. The tool's pieces are still
+   classified against the whole body. Saves cloning, indexing and re-cleaning thousands of untouched faces per operation */
+let LOCAL = true;
 function meshBoolean(a, b, op) {
+  if (LOCAL && op !== 'intersect' && a.length > 300) {
+    const bb = bbox(b), pad = 0.01, near = [], far = [], farBox = [];
+    const apart = (bx, lo, hi, m) => { for (let k = 0; k < 3; k++) if (bx[1][k] < lo[k] - m || bx[0][k] > hi[k] + m) return true; return false; };
+    for (const p of a) {
+      const bx = polyBox(p);
+      if (apart(bx, bb.min, bb.max, pad)) { far.push(p); farBox.push(bx); } else near.push(p);
+    }
+    if (far.length > a.length * 0.25) {
+      const A = near.map(clonePoly), B = b.map(clonePoly);
+      /* the tool's pieces are classified by rays cast from inside the tool's box along RAYS: only the body's polygons
+         such a ray can reach take part */
+      const reach = a.filter(p => {
+        const [mn, mx] = polyBox(p);
+        return RAYS.some(d => { for (let k = 0; k < 3; k++) { if (d[k] > 0 ? mx[k] < bb.min[k] - pad : mn[k] > bb.max[k] + pad) return false; } return true; });
+      });
+      const bvA = buildBVH(reach), bvB = buildBVH(B), boxA = bbox(a);
+      const ca = classifySide(A, B, bvB, bb), cb = classifySide(B, reach, bvA, boxA);
+      const rule = KEEP[op], out = [];
+      for (const x of ca) if (rule.a[x.c]) out.push(x.p);
+      for (const x of cb) if (rule.b[x.c]) { const p = clonePoly(x.p); if (op === 'subtract') flipPoly(p); out.push(p); }
+      /* T-junctions can only arise where the redone part meets the kept one: weld it with the kept faces touching it */
+      /* T-junctions can only arise where the redone part meets the kept one: it is welded together with the kept faces
+         around it, and the faces bordering those are passed as fixed (their edges match, they are not changed) */
+      const res = clean(out), rb = bbox(res.length ? res : near), m = 0.02, touch = [], restI = [];
+      far.forEach((p, i) => { if (apart(farBox[i], rb.min, rb.max, m)) restI.push(i); else touch.push(clonePoly(p)); });
+      const S = res.concat(touch), sb = bbox(S), fixed = [], rest = [];
+      for (const i of restI) { const q = clonePoly(far[i]); rest.push(q); if (!apart(farBox[i], sb.min, sb.max, m)) fixed.push(q); }
+      return weldT(S, fixed).concat(rest);
+    }
+  }
   const A = a.map(clonePoly), B = b.map(clonePoly);
   const bvA = buildBVH(A), bvB = buildBVH(B), boxA = bbox(A), boxB = bbox(B);
   const ca = classifySide(A, B, bvB, boxB), cb = classifySide(B, A, bvA, boxA);
@@ -513,10 +574,12 @@ function rebuildFaces(polys) {
   }
   return out;
 }
-function weldT(polys) {
-  /* only edges without a matching reverse edge can carry a T-junction; candidates are the endpoints of such edges */
+function weldT(polys, fixed = null) {
+  /* only edges without a matching reverse edge can carry a T-junction; candidates are the endpoints of such edges.
+     fixed: neighbouring polygons that are kept as they are; their edges count as matches (a part of a body is welded) */
   const dir = new Set();
   for (const p of polys) for (let i = 0; i < p.v.length; i++) dir.add(qk(p.v[i]) + '>' + qk(p.v[(i + 1) % p.v.length]));
+  if (fixed) for (const p of fixed) for (let i = 0; i < p.v.length; i++) dir.add(qk(p.v[i]) + '>' + qk(p.v[(i + 1) % p.v.length]));
   const vm = new Map(), verts = [];
   for (const p of polys) for (let i = 0; i < p.v.length; i++) {
     const a = p.v[i], b = p.v[(i + 1) % p.v.length], ka = qk(a), kb = qk(b);
@@ -1203,7 +1266,7 @@ function removal(polys, ch, mode, k, off = 0.02, joins = null, jx = 0.03, force 
        where the body goes on beyond it (an edge standing on a ledge): running on would notch the ledge */
     let ext0 = 0, ext1 = 0; const extra = [];
     if (!add) {
-      const bvh = buildBVH(polys), lc = vmul(loop.reduce((acc, p) => vadd(acc, p), [0, 0, 0]), 1 / loop.length);
+      const bvh = bvhOf(polys), lc = vmul(loop.reduce((acc, p) => vadd(acc, p), [0, 0, 0]), 1 / loop.length);
       /* the body goes on beyond the end when the sharp corner itself (just inside it) is material there */
       const cn = vadd(fr.M, vmul(vnorm(vsub(lc, fr.M)), 0.01));
       const past = s => vadd(cn, vmul(t, s - sM));
@@ -1237,7 +1300,7 @@ function removal(polys, ch, mode, k, off = 0.02, joins = null, jx = 0.03, force 
       var lateCut = [];
       /* an inner edge ending at an earlier inner fillet or chamfer (e.g. a pocket's corner above its rounded floor):
          that treatment is swept round the new one down to the floor */
-      const bvh = buildBVH(polys);
+      const bvh = bvhOf(polys);
       /* where the next selected edge goes on at an angle (e.g. the facets of a rounded corner), the added pieces overlap
          a little, so no notch is left between them */
       if (joins) { if (joins[0]) ext0 = jx; if (joins[1]) ext1 = jx; }
@@ -1295,13 +1358,20 @@ function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner =
   const dMax = 3 * k + 3, step = Math.max(0.04, Math.min(0.15, k / 25));
   /* depth of the material below the face (normal n) at a point q on the face, or -1 when there is none within dMax */
   const hit = (q, n, d) => insideSolid(vadd(q, vmul(n, -sg * (d + 0.01))), polys, bvh) !== inner;
+  /* the first depth (on the step grid, then refined) where the material starts. The surface crossings along the probe
+     are found with one ray, and the inside test is made once per stretch between them instead of at every step */
   const depth = (q, n) => {
-    let a = -1;
-    for (let d = 0; d <= dMax; d += step) if (hit(q, n, d)) { a = d; break; }
-    if (a < 0) return -1;
-    let lo = Math.max(0, a - step), hi = a;
-    for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (hit(q, n, m)) hi = m; else lo = m; }
-    return hi;
+    const dir = vmul(n, -sg), o = vadd(q, vmul(dir, 0.01)), ts = rayCrossings(o, dir, polys, bvh, dMax + step);
+    const cuts = [0]; for (const t of ts) if (t > cuts[cuts.length - 1] + 1e-5) cuts.push(t);
+    cuts.push(dMax + step);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const s = cuts[i], e = cuts[i + 1];
+      const g = s === 0 ? 0 : Math.ceil(s / step - 1e-9) * step;
+      if (g > e || g > dMax + 1e-9) { if (g > dMax + 1e-9) break; continue; }
+      if (!hit(q, n, (s + e) / 2)) continue;
+      return g === 0 && s === 0 ? 0 : s;
+    }
+    return -1;
   };
   /* on a fillet the slices fan round its axis and must not reach it: where the earlier treatment goes deeper than the
      radius, the profile stops there and the cut drops straight down (deeper in, the earlier mitre is already right) */
@@ -1422,6 +1492,12 @@ function filletCorners(polys, chains, k) {
   }
   return out;
 }
+function openEdgeKeys(polys) {
+  const D = new Map();
+  for (const p of polys) for (let i = 0; i < p.v.length; i++) { const a = qk(p.v[i]), b = qk(p.v[(i + 1) % p.v.length]), key = a < b ? a + '|' + b : b + '|' + a; D.set(key, (D.get(key) || 0) + 1); }
+  const out = []; for (const [k, c] of D) if (c !== 2) out.push(k);
+  return out.sort();
+}
 function openEdges(polys) {
   const D = new Map();
   for (const p of polys) for (let i = 0; i < p.v.length; i++) { const a = qk(p.v[i]), b = qk(p.v[(i + 1) % p.v.length]), key = a < b ? a + '|' + b : b + '|' + a; D.set(key, (D.get(key) || 0) + 1); }
@@ -1470,7 +1546,15 @@ function pathSweeps(polys, chains, mode, k, off, jx) {
     }
     if (V.length > 3 && qk(V[0]) === qk(V[V.length - 1])) { V.pop(); closed = true; }
     if (V.length < 2) continue;
-    const F0 = info.get(run[0]).fr, nP0 = plane(F0, info.get(run[1]).fr); if (!nP0) continue;
+    /* the common face is the one every edge of the run lies on: next to a short facet both faces of two neighbours can
+       match (the wall turns only a little there), so the face is chosen by how well it fits the whole run */
+    const F0 = info.get(run[0]).fr;
+    let nP0 = null, bestFit = 0.999;
+    for (const n of [F0.n1, F0.n2]) {
+      const fit = Math.min(...run.map(ch => { const F = info.get(ch).fr; return Math.max(vdot(n, F.n1), vdot(n, F.n2)); }));
+      if (fit > bestFit) { bestFit = fit; nP0 = n; }
+    }
+    if (!nP0) continue;
     const nP = vnorm(nP0), nW0 = vdot(F0.n1, nP) > 0.999 ? F0.n2 : F0.n1;
     /* the section in the first edge's frame, as (out of the wall, out of the common face) offsets from the edge */
     const loop = section(F0.M, F0.f1, F0.f2, F0.alpha, k, mode).map(p => { const d = vsub(p, F0.M); return [vdot(d, nW0), vdot(d, nP)]; });
@@ -1567,15 +1651,19 @@ function modifyEdges(polys, chains, mode, k) {
   if (!chains.length) return { polys };
   /* the swept ends (see endSweep) meet the earlier faces at shallow angles, and inner pieces along a rounded outline meet
      at small angles; a result with a hairline gap is redone with slightly different overlaps, and the closest is kept */
-  let best = null;
+  let best = null, lastSig = null;
   for (const [off, jx] of [[0.02, 0.03], [0.035, 0], [0.05, 0.06], [0.028, 0.015], [0.042, 0.1], [0.06, 0.045]]) {
     const r = modifyEdgesOnce(polys, chains, mode, k, off, jx);
     if (r.err) return r;
     r.polys = r.swept ? weldT(r.polys) : r.polys;
     if (!r.swept) return { polys: r.polys };
-    const n = openEdges(r.polys);
+    const oe = openEdgeKeys(r.polys), n = oe.length, sig = oe.join(' ');
     if (!best || n < best.n) best = { polys: r.polys, n };
     if (n === 0) break;
+    /* the very same edges left open as by the previous overlaps: the gap is not one the overlaps can close (it is
+       sealed afterwards), further tries would only cost time */
+    if (sig === lastSig) break;
+    lastSig = sig;
   }
   return { polys: best.polys };
 }
@@ -1592,7 +1680,7 @@ function unpack(d) {
   return out;
 }
 
-return { fromTrianglesFast, triangulateRegion, decimateTris, faceLoops, planarFace, pointInConvex, splinePoints, threadGroove, orientConsistently, setBsp: v => { USE_BSP = v; }, meshBoolean, setCull: v => { CULL = v; }, setRaw: v => { RAW = v; }, roundCorners, revolveProfiles, revolveLoop, mirror, surfaceArea, fromTriangles, fixOrientation, capTris, rebuildFaces, weldT, boolean, clean, primitive, extrudeProfiles, profilePoints, renderMesh, edgeSegments, chainsOf, edgeFrame, modifyEdges, removal,
+return { fromTrianglesFast, triangulateRegion, decimateTris, faceLoops, planarFace, pointInConvex, splinePoints, threadGroove, orientConsistently, setBsp: v => { USE_BSP = v; }, setLocal: v => { LOCAL = v; }, meshBoolean, setCull: v => { CULL = v; }, setRaw: v => { RAW = v; }, roundCorners, revolveProfiles, revolveLoop, mirror, surfaceArea, fromTriangles, fixOrientation, capTris, rebuildFaces, weldT, boolean, clean, primitive, extrudeProfiles, profilePoints, renderMesh, edgeSegments, chainsOf, edgeFrame, modifyEdges, removal,
          signedVolume, bbox, transform, translate, pack, unpack, mkPoly, edgeMapOf, featureEdges, inPoly2D, area2D, qk, vsub, vadd, vmul, vdot, vnorm, vlen, cross };
 })();
 

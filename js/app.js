@@ -4399,7 +4399,7 @@ function startEdgeMod(mode, editIndex, f) {
     compute() {
       if (cmd !== this) return;
       const b = bodyById(this.body); if (!b) return;
-      const res = K.modifyEdges(b.polys, this.segs, mode, this.r);
+      const res = Engine.edgeModify(b.polys, this.segs, mode, this.r);
       clearGroup(G.preview);
       if (res.err) { this.err = res.err; dlg.set('n', '!' + res.err); dlg.okEnabled(false); this.hideBody = null; styleBodies(); return; }
       this.err = null;

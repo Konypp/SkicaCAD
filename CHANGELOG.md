@@ -1,5 +1,12 @@
 # Changelog
 
+## Beta 3.08
+
+- Výrazně rychlejší přepočet: booleovské operace pracují jen s plochami v dosahu nástroje (zbytek tělesa převezmou beze změny), takže doba už neroste s velikostí modelu. Model krabičky s přihrádkami se přepočítá zhruba 6× rychleji, jednotlivá zaoblení a zkosení až 15× rychleji.
+- Zaoblení a zkosení: měření dřívějšího zkosení na koncích hran jedním paprskem místo krokování; zbytečné opakované pokusy se ukončí, když nepomáhají.
+- Náhled v dialogu Zaoblení / Zkosení ukazuje přesně výsledný tvar a OK ho převezme bez nového výpočtu.
+- Oprava: zkosení horní hrany vedené kolem zaobleného rohu se v některém pořadí hran natočilo špatně a ubralo jen část materiálu.
+
 ## Beta 3.07
 
 - Zkosení a zaoblení horních hran kolem zaoblených rohů se teď počítají jedním tahem podél celého obrysu. Obrys tvoří rovné hrany, oblouk rohu a krátké přechodové hrany mezi nimi. Na přechodech mezi rovnou hranou a obloukem už nevznikají zářezy ani třísky.
