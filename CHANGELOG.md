@@ -1,5 +1,11 @@
 # Changelog
 
+## Beta 3.06
+
+- Opravené zkosení a zaoblení horních hran příček v místě, kde se příčky kříží nebo kde příčka narazí do stěny.
+  - Dřív se zkosení obou hran zastavilo přesně v rohu. Mezi nimi zůstal malý jehlan původní ostré hrany.
+  - Teď se obě hrany potkají v pokosu, který vede šikmo dolů do vnitřního rohu, jako u rámu obrazu.
+
 ## Beta 3.05
 
 - Zkosení nebo zaoblení, které končí u stěny skloněné o nepatrný úhel, nechávalo na konci malý trojúhelníkový otvor. Teď se zaplní. Příkladem je stěna ze skici s bodem −70,9775 místo −71.

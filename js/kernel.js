@@ -1190,7 +1190,7 @@ function ringSolid(c, axis, loop, rg, closed) {
   }
   return fixOrientation(out);
 }
-function removal(polys, ch, mode, k, off = 0.02, joins = null, jx = 0.03) {
+function removal(polys, ch, mode, k, off = 0.02, joins = null, jx = 0.03, force = null) {
   const fr = edgeFrame(polys, ch);
   if (!fr) return { err: 'Hranu nelze upravit.' };
   if (fr.alpha < 0.09 || fr.alpha > Math.PI - 0.09) return { err: 'Hrana je téměř rovná nebo příliš ostrá.' };
@@ -1225,6 +1225,8 @@ function removal(polys, ch, mode, k, off = 0.02, joins = null, jx = 0.03) {
       const goesOn = s => insideSolid(past(s), polys, bvh) && insideSolid(past(s + (s > 0 ? 0.5 : -0.5)), polys, bvh);
       ext0 = goesOn(-0.03) ? 0 : reach(-1);
       ext1 = goesOn(L + 0.03) ? 0 : reach(1);
+      /* force: the cut run on past an end by a set length (only to be met with another edge's, see modifyEdgesOnce) */
+      if (force) { if (force[0]) ext0 = force[0]; if (force[1]) ext1 = force[1]; return { polys: fixOrientation(prism(loop.map(p => vadd(p, vmul(t, -ext0 - sM))), loop.map(p => vadd(p, vmul(t, L + ext1 - sM))))), add }; }
       if (ext0 > 0.06 && L > 0.2) { const w = endSweep(polys, bvh, fr, loop, t, sM, 0, -1, mode, k, off); if (w) extra.push(w); }
       if (ext1 > 0.06 && L > 0.2) { const w = endSweep(polys, bvh, fr, loop, t, sM, L, 1, mode, k, off); if (w) extra.push(w); }
     }
@@ -1238,7 +1240,7 @@ function removal(polys, ch, mode, k, off = 0.02, joins = null, jx = 0.03) {
       if (L > 0.2) for (const [se, dn] of [[0, -1], [L, 1]]) { const w = endSweep(polys, bvh, fr, loop, t, sM, se, dn, mode, k, off, true); if (w) extra.push(w); }
     }
     const A = loop.map(p => vadd(p, vmul(t, -ext0 - sM))), B = loop.map(p => vadd(p, vmul(t, L + ext1 - sM)));
-    return { polys: fixOrientation(prism(A, B)), add, extra };
+    return { polys: fixOrientation(prism(A, B)), add, extra, ext: [ext0, ext1] };
   }
   if (ch.kind === 'circle' || ch.kind === 'arc') {
     const { c, axis, r } = ch.circle, rel = vsub(fr.M, c), rad = vnorm(vsub(rel, vmul(axis, vdot(rel, axis))));
@@ -1416,12 +1418,29 @@ function modifyEdgesOnce(polys, chains, mode, k, off, jx) {
   /* a join turns gently when the other edge there is an arc or a line at a small angle (the facets of a rounding; not a
      straight edge split in two, nor a real corner, where the pieces already meet in a mitre) */
   const turns = (ch, e) => (ends.get(e) || []).some(o => o !== ch && (!dirOf(o) || (Math.abs(vdot(dirOf(o), dirOf(ch))) < 0.9998 && Math.abs(vdot(dirOf(o), dirOf(ch))) > 0.94)));
+  const stopped = new Map(); /* end key -> [{ ch, end }] of outer cuts that stop exactly at that end (the body goes on) */
   for (const ch of chains) {
     const ek = endKeys(ch), joins = ch.kind === 'line' ? ek.map(e => turns(ch, e)) : null;
     const r = removal(polys, ch, mode, k, off, joins, jx);
     if (r.err) return { err: r.err };
     parts.push(r);
     for (const x of r.extra || []) parts.push({ polys: x, add: r.add, sweep: true });
+    if (!r.add && r.ext && ch.kind === 'line') ek.forEach((e, i) => { if (r.ext[i] === 0) { if (!stopped.has(e)) stopped.set(e, []); stopped.get(e).push({ ch, end: i }); } });
+  }
+  /* two outer edges meeting where the body goes on (the tops of two walls running into a crossing wall, an inner corner
+     between them): each cut stops at the corner and a little pyramid of the old corner was left standing between them.
+     Both cuts are run on past the corner and what they share there is cut away too: the two bevels (roundings) meet in
+     a mitre running down into the inner corner */
+  for (const list of stopped.values()) {
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j], da = dirOf(a.ch), db = dirOf(b.ch);
+      if (!da || !db || Math.abs(vdot(da, db)) > 0.95) continue;
+      const far = 3 * k + 1, fa = a.end ? [0, far] : [far, 0], fb = b.end ? [0, far] : [far, 0];
+      const A = removal(polys, a.ch, mode, k, off, null, jx, fa), B = removal(polys, b.ch, mode, k, off, null, jx, fb);
+      if (A.err || B.err || !A.polys || !B.polys) continue;
+      const c = boolean(A.polys, B.polys, 'intersect');
+      if (c.length) parts.push({ polys: c, add: false });
+    }
   }
   if (mode !== 'chamfer') for (const c of filletCorners(polys, chains, k)) parts.push({ polys: c, add: false });
   let cur = polys;
