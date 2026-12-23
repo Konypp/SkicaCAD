@@ -2153,7 +2153,10 @@ function ribsTool(polys, f) {
     const D = (f.internal ? -1 : 1) * (cut ? -1 : 1);
     if (cut && h >= r * 0.95 && !f.internal) throw new Error('Drážky jsou hlubší než poloměr válce');
     const P = (z, ph, t, d) => { const U = KK.vadd(KK.vmul(e1, Math.cos(ph)), KK.vmul(e2, Math.sin(ph))), V = KK.vadd(KK.vmul(e1, -Math.sin(ph)), KK.vmul(e2, Math.cos(ph))); return KK.vadd(KK.vadd(c, KK.vmul(ax, z)), KK.vadd(KK.vmul(U, r + D * d), KK.vmul(V, t))); };
-    if (f.dir === 'ring') {
+    /* Mřížka: both kinds at once, rings and ribs along the axis (the second count is the rings') */
+    const n2 = Math.max(1, Math.min(360, Math.round(Number(f.count2) || n)));
+    const set = (dir, n) => { const out = [];
+    if (dir === 'ring') {
       const M = 96;
       for (let i = 0; i < n; i++) {
         const zi = z0 + (i + 0.5) * (z1 - z0) / n, S = [];
@@ -2170,20 +2173,31 @@ function ribsTool(polys, f) {
         out.push(...loftSolid(S, false));
       }
     }
-    return out;
+    return out; };
+    if (!f.grid) return set(f.dir, n);
+    return KK.boolean(set('axial', n), set('ring', n2), 'union');
   }
   /* a flat face: parallel bars across it at the angle, cut to its outline */
   const B = basisFromPlane(f.n.map(Number), Number(f.w)), loops = faceLoops2D(polys, { n: f.n, w: f.w, p: f.p, clip: f.clip }, B);
   if (!loops.length) throw new Error('Obrys plochy se nepodařilo určit');
-  const al = (Number(f.angle) || 0) * Math.PI / 180, dv = [Math.cos(al), Math.sin(al)], pv = [-dv[1], dv[0]], all = loops.flat();
-  const dd = all.map(q => q[0] * dv[0] + q[1] * dv[1]), pp = all.map(q => q[0] * pv[0] + q[1] * pv[1]);
-  const d0 = Math.min(...dd) - 1, d1 = Math.max(...dd) + 1, p0 = Math.min(...pp), p1 = Math.max(...pp);
-  if (n > 1 && (p1 - p0) / n < w + 0.05) throw new Error('Žebra se na plochu nevejdou, zmenšete počet nebo šířku');
-  const D = cut ? -1 : 1, P3 = (x, y, d) => KK.vadd(B.o, KK.vadd(KK.vadd(KK.vmul(B.u, x), KK.vmul(B.v, y)), KK.vmul(B.n, D * d)));
-  const bars = [];
-  for (let i = 0; i < n; i++) {
-    const o = p0 + (i + 0.5) * (p1 - p0) / n, S = [d0, d1].map(a => prof.map(([t, d]) => P3(dv[0] * a + pv[0] * (o + t), dv[1] * a + pv[1] * (o + t), d)));
-    bars.push(...loftSolid(S, false));
+  const all = loops.flat(), D = cut ? -1 : 1, P3 = (x, y, d) => KK.vadd(B.o, KK.vadd(KK.vadd(KK.vmul(B.u, x), KK.vmul(B.v, y)), KK.vmul(B.n, D * d)));
+  /* one set of parallel bars at an angle; Mřížka adds a second set at its own angle and count, and the two are joined */
+  const barsAt = (deg, n) => {
+    const al = deg * Math.PI / 180, dv = [Math.cos(al), Math.sin(al)], pv = [-dv[1], dv[0]];
+    const dd = all.map(q => q[0] * dv[0] + q[1] * dv[1]), pp = all.map(q => q[0] * pv[0] + q[1] * pv[1]);
+    const d0 = Math.min(...dd) - 1, d1 = Math.max(...dd) + 1, p0 = Math.min(...pp), p1 = Math.max(...pp);
+    if (n > 1 && (p1 - p0) / n < w + 0.05) throw new Error('Žebra se na plochu nevejdou, zmenšete počet nebo šířku');
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const o = p0 + (i + 0.5) * (p1 - p0) / n, S = [d0, d1].map(a => prof.map(([t, d]) => P3(dv[0] * a + pv[0] * (o + t), dv[1] * a + pv[1] * (o + t), d)));
+      out.push(...loftSolid(S, false));
+    }
+    return out;
+  };
+  let bars = barsAt(Number(f.angle) || 0, n);
+  if (f.grid) {
+    const a2 = f.angle2 === undefined ? (Number(f.angle) || 0) + 90 : Number(f.angle2), n2 = Math.max(1, Math.min(360, Math.round(Number(f.count2) || n)));
+    bars = KK.boolean(bars, barsAt(a2, n2), 'union');
   }
   const lim = KK.fixOrientation(KK.extrudeProfiles(loops.map(l => ({ pts: l, closed: true })), B, -h - e - 1, h + e + 1));
   return KK.boolean(bars, lim, 'intersect');

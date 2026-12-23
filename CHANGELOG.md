@@ -1,5 +1,15 @@
 # Changelog
 
+## Beta 3.07
+
+- Zkosení a zaoblení horních hran kolem zaoblených rohů se teď počítají jedním tahem podél celého obrysu. Obrys tvoří rovné hrany, oblouk rohu a krátké přechodové hrany mezi nimi. Na přechodech mezi rovnou hranou a obloukem už nevznikají zářezy ani třísky.
+- Zaoblení svislé vnitřní hrany pod zkosenou nebo zaoblenou horní hranou: horní úprava se obtočí kolem nového zaobleného rohu. Dřív v rohu zůstávalo staré ostré napojení.
+  - Funguje to v obou pořadích, nejdřív svislé hrany a pak horní, i obráceně.
+  - Nejhladší výsledek dává pořadí nejdřív svislé hrany, pak horní.
+- Žebra: nová volba **Mřížka (druhá řada žeber)** s vlastním počtem a natočením druhého směru.
+  - Na rovné ploše tak vznikne mřížka, například 3 vodorovná a 3 svislá žebra.
+  - Na válci se kombinují žebra podél osy s prstenci.
+
 ## Beta 3.06
 
 - Opravené zkosení a zaoblení horních hran příček v místě, kde se příčky kříží nebo kde příčka narazí do stěny.

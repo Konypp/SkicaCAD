@@ -2,7 +2,7 @@
 
 Oct 15, 2026 · @Petr
 
-Příručka popisuje SkicaCAD Beta 3.06, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
+Příručka popisuje SkicaCAD Beta 3.07, parametrickou CAD aplikaci v prohlížeči pro modelování součástí ke 3D tisku. Model vzniká jako posloupnost kroků: nakreslíte skicu, vysunete ji do tělesa a dál ho upravujete; každý krok jde později změnit. Rozměry jsou v milimetrech, osa Z míří nahoru.
 
 ## 1. Úvod a rozhraní
 
@@ -221,7 +221,7 @@ Režim **Plochy** (G) pracuje přímo se stěnami hotového tělesa. Zapněte ho
 
 | Plocha | Akce |
 | --- | --- |
-| Rovná | Modelovat (E, I, G, R, S, L, kruhové menu Q / dlouhý stisk), Vysunout, Posunout plochu (vysunout / zapustit), Rozdělit plochu (čarou, křivkou nebo odsazením hrany dovnitř plochy), Ohnout plochu kolem hrany, Žebra nebo drážky (rovnoběžná pod úhlem; na válci podél osy i do spirály nebo jako prstence; i jako nové těleso k deformování před spojením), Zarovnat k…, Skica z plochy (Ctrl+D), Prázdná skica na ploše |
+| Rovná | Modelovat (E, I, G, R, S, L, kruhové menu Q / dlouhý stisk), Vysunout, Posunout plochu (vysunout / zapustit), Rozdělit plochu (čarou, křivkou nebo odsazením hrany dovnitř plochy), Ohnout plochu kolem hrany, Žebra nebo drážky (rovnoběžná pod úhlem; na válci podél osy i do spirály nebo jako prstence; i jako nové těleso k deformování před spojením; volba Mřížka přidá druhou řadu žeber s vlastním počtem a natočením, na válci spojí žebra podél osy s prstenci), Zarovnat k…, Skica z plochy (Ctrl+D), Prázdná skica na ploše |
 | Válcová | Změnit průměr (u otvoru Průměr otvoru; výřezy, drážky a otvory, které plochou procházejí, zůstanou zachované), Zarovnat k…, Závit |
 
 **Rozdělit plochu** a **Ohnout** mají táhla v barvách os jako manipulátor: šipka posouvá, oblouk otáčí, kostička mění velikost. Přepínačem Táhla zobrazíte jen jeden druh. Sloučit plochy dělá opak Rozdělit plochu: vyberte části rozdělené plochy (na počítači s Ctrl, na dotykové obrazovce vyberte jednu, zvolte Sloučit s… a klepněte na druhou) a dělicí čáry mezi nimi zmizí. Čára vede přes celou plochu, takže se spojí i další části, které rozdělovala. Stejně se sloučí i samostatné rovinné plochy jednoho tělesa, které leží v jedné rovině a navazují na sebe (např. z importovaného STL): spoje mezi nimi se uzavřou a plochy, které jsou nepatrně mimo rovinu (nejvýš 2° a 0,2 mm), se srovnají do společné roviny. Plochy v různých rovinách nebo bez společné hrany sloučit nejde.

@@ -5474,8 +5474,9 @@ function startRibs(editIndex, f, face) {
   const r6 = x => Math.round(x * 1e6) / 1e6, r4 = x => Math.round(x * 1e4) / 1e4;
   const c = {
     editIndex, body: f ? f.body : null, desc: null, timer: 0, tool: null,
-    v: f ? { op: f.op || 'join', dir: f.dir || 'axial', profile: f.profile || 'rect', count: f.count, width: f.width, height: f.height, twist: f.twist || 0, angle: f.angle || 0, from: f.from || 0, to: f.to === undefined ? 100 : f.to }
-      : { op: 'join', dir: 'axial', profile: 'rect', count: 12, width: 2, height: 1.5, twist: 0, angle: 0, from: 0, to: 100 },
+    v: f ? { op: f.op || 'join', dir: f.dir || 'axial', profile: f.profile || 'rect', count: f.count, width: f.width, height: f.height, twist: f.twist || 0, angle: f.angle || 0, from: f.from || 0, to: f.to === undefined ? 100 : f.to,
+        grid: !!f.grid, count2: f.count2 || f.count, angle2: f.angle2 === undefined ? (f.angle || 0) + 90 : f.angle2 }
+      : { op: 'join', dir: 'axial', profile: 'rect', count: 12, width: 2, height: 1.5, twist: 0, angle: 0, from: 0, to: 100, grid: false, count2: 12, angle2: 90 },
     init() {
       if (f) this.desc = f.kind === 'cyl' ? { kind: 'cyl', c: f.c, ax: f.ax, r: f.r, len: f.len, ...(f.internal ? { internal: true } : {}) } : { kind: 'plane', n: f.n, w: f.w, p: f.p, ...(f.clip ? { clip: f.clip } : {}) };
       openDialog({
@@ -5488,11 +5489,15 @@ function startRibs(editIndex, f, face) {
           { k: 'num', id: 'width', label: 'Šířka', value: this.v.width }, { k: 'num', id: 'height', label: 'Výška', value: this.v.height },
           { k: 'num', id: 'twist', label: 'Zkroucení (spirála)', unit: '°', value: this.v.twist, range: [-720, 720, 15] },
           { k: 'num', id: 'angle', label: 'Natočení žeber', unit: '°', value: this.v.angle, range: [-90, 90, 5] },
+          { k: 'chk', id: 'grid', label: 'Mřížka (druhá řada žeber)', value: this.v.grid },
+          { k: 'num', id: 'count2', label: 'Počet ve 2. směru', unit: 'ks', value: this.v.count2, range: [1, 120, 1] },
+          { k: 'num', id: 'angle2', label: 'Natočení 2. směru', unit: '°', value: this.v.angle2, range: [-180, 180, 5] },
           { k: 'num', id: 'from', label: 'Od (% délky)', unit: '%', value: this.v.from, range: [0, 100, 1] }, { k: 'num', id: 'to', label: 'Do (% délky)', unit: '%', value: this.v.to, range: [0, 100, 1] },
           { k: 'note', id: 'n' }],
         onChange: id => {
           if (id === 'op' || id === 'dir' || id === 'profile') this.v[id] = dlg.get(id);
-          else { const x = dlg.get(id); if (isFinite(x) && (id === 'twist' || id === 'angle' || id === 'from' || id === 'to' || x > 0)) this.v[id] = id === 'count' ? Math.max(1, Math.round(x)) : x; }
+          else if (id === 'grid') this.v.grid = dlg.get('grid');
+          else { const x = dlg.get(id); if (isFinite(x) && (id === 'twist' || id === 'angle' || id === 'angle2' || id === 'from' || id === 'to' || x > 0)) this.v[id] = id === 'count' || id === 'count2' ? Math.max(1, Math.round(x)) : x; }
           this.update();
         }
       });
@@ -5509,7 +5514,10 @@ function startRibs(editIndex, f, face) {
     update() {
       const d = this.desc, cy = d && d.kind === 'cyl';
       dlg.set('face', { text: !d ? 'Klepněte na válcovou nebo rovnou plochu' : cy ? (d.internal ? 'Otvor' : 'Válcová plocha') + ` Ø${fmtc(d.r * 2, 2)}` : 'Rovinná plocha', has: !!d, active: !d });
-      dlg.show('dir', !!cy); dlg.show('twist', !!cy && this.v.dir === 'axial'); dlg.show('angle', !!d && !cy);
+      const gr = !!this.v.grid;
+      dlg.show('dir', !!cy && !gr); dlg.show('twist', !!cy && (this.v.dir === 'axial' || gr)); dlg.show('angle', !!d && !cy);
+      dlg.show('grid', !!d); dlg.show('count2', !!d && gr); dlg.show('angle2', !!d && gr && !cy);
+      dlg.label('count', cy && gr ? 'Počet podél osy' : 'Počet'); dlg.label('count2', cy ? 'Počet prstenců' : 'Počet ve 2. směru');
       for (const id of ['from', 'to', 'from-r', 'to-r']) dlg.show(id, !!cy);
       dlg.label('height', this.v.op === 'cut' ? 'Hloubka' : 'Výška');
       setPrompt(d ? 'Upravte žebra v okně; OK je přidá' : 'Klepněte na válcovou nebo rovnou plochu tělesa');

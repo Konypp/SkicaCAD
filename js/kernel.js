@@ -1225,22 +1225,33 @@ function removal(polys, ch, mode, k, off = 0.02, joins = null, jx = 0.03, force 
       const goesOn = s => insideSolid(past(s), polys, bvh) && insideSolid(past(s + (s > 0 ? 0.5 : -0.5)), polys, bvh);
       ext0 = goesOn(-0.03) ? 0 : reach(-1);
       ext1 = goesOn(L + 0.03) ? 0 : reach(1);
+      /* where the next selected edge goes on smoothly (an arc round a rounded corner), the cuts overlap a little there: cut
+         exactly at the tangent point they share an end face and a sliver of the old edge was left between them */
+      if (joins) { if (joins[0]) ext0 = Math.max(ext0, jx); if (joins[1]) ext1 = Math.max(ext1, jx); }
       /* force: the cut run on past an end by a set length (only to be met with another edge's, see modifyEdgesOnce) */
       if (force) { if (force[0]) ext0 = force[0]; if (force[1]) ext1 = force[1]; return { polys: fixOrientation(prism(loop.map(p => vadd(p, vmul(t, -ext0 - sM))), loop.map(p => vadd(p, vmul(t, L + ext1 - sM))))), add }; }
       if (ext0 > 0.06 && L > 0.2) { const w = endSweep(polys, bvh, fr, loop, t, sM, 0, -1, mode, k, off); if (w) extra.push(w); }
       if (ext1 > 0.06 && L > 0.2) { const w = endSweep(polys, bvh, fr, loop, t, sM, L, 1, mode, k, off); if (w) extra.push(w); }
     }
     else {
+      var lateCut = [];
       /* an inner edge ending at an earlier inner fillet or chamfer (e.g. a pocket's corner above its rounded floor):
          that treatment is swept round the new one down to the floor */
       const bvh = buildBVH(polys);
       /* where the next selected edge goes on at an angle (e.g. the facets of a rounded corner), the added pieces overlap
          a little, so no notch is left between them */
       if (joins) { if (joins[0]) ext0 = jx; if (joins[1]) ext1 = jx; }
-      if (L > 0.2) for (const [se, dn] of [[0, -1], [L, 1]]) { const w = endSweep(polys, bvh, fr, loop, t, sM, se, dn, mode, k, off, true); if (w) extra.push(w); }
+      if (L > 0.2) for (const [se, dn] of [[0, -1], [L, 1]]) {
+        const w = endSweep(polys, bvh, fr, loop, t, sM, se, dn, mode, k, off, true); if (w) extra.push(w);
+        /* an inner edge ending at an earlier bevel or rounding of the top edges (a pocket's corner below its rounded rim):
+           that one is swept round the new corner and cut away, after the corner is filled */
+        const c = endSweep(polys, bvh, fr, loop, t, sM, se, dn, mode, k, off, false, true);
+        /* the corner is filled on up through the earlier bevel (where its mitre left a groove) and then cut to it */
+        if (c) { lateCut.push(c); if (se === 0) ext0 = Math.max(ext0, c.reach || 0); else ext1 = Math.max(ext1, c.reach || 0); }
+      }
     }
     const A = loop.map(p => vadd(p, vmul(t, -ext0 - sM))), B = loop.map(p => vadd(p, vmul(t, L + ext1 - sM)));
-    return { polys: fixOrientation(prism(A, B)), add, extra, ext: [ext0, ext1] };
+    return { polys: fixOrientation(prism(A, B)), add, extra, ext: [ext0, ext1], lateCuts: add ? lateCut : null };
   }
   if (ch.kind === 'circle' || ch.kind === 'arc') {
     const { c, axis, r } = ch.circle, rel = vsub(fr.M, c), rad = vnorm(vsub(rel, vmul(axis, vdot(rel, axis))));
@@ -1272,7 +1283,9 @@ function removal(polys, ch, mode, k, off = 0.02, joins = null, jx = 0.03, force 
    distance past the end) and swept along the new rounding (or bevel), so the earlier chamfer or fillet runs on round
    the new corner at the same width instead of being cut by it (which leaves a V-shaped dip). Returns the material to
    remove outside that swept surface, or null when there is no earlier treatment there. */
-function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner = false) {
+function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner = false, concave = false) {
+  /* concave: the new corner is an inner one (material added) but the earlier treatment past its end took material away
+     (a bevelled or rounded rim): the swept part is cut, and the new surface's outward side faces its axis */
   /* inner: a concave edge (material is added): the earlier treatment is measured as how far its material reaches out
      from the faces into the open, and the swept part is added instead of cut away (sg flips the sides) */
   const sg = inner ? -1 : 1;
@@ -1292,7 +1305,7 @@ function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner =
   };
   /* on a fillet the slices fan round its axis and must not reach it: where the earlier treatment goes deeper than the
      radius, the profile stops there and the cut drops straight down (deeper in, the earlier mitre is already right) */
-  const dCap = mode === 'chamfer' ? Infinity : k - 0.1;
+  const dCap = mode === 'chamfer' || concave ? Infinity : k - 0.1;
   const Q1 = vadd(T1, vmul(fr.f1, 1)), Q2 = vadd(T2, vmul(fr.f2, 1)), prof = [];
   let sBot = 0, capped = false;
   for (let sv = step; sv <= dMax; sv += step) {
@@ -1317,14 +1330,14 @@ function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner =
   if (mode !== 'chamfer') {
     /* the fillet's axis: the centre of the circle through both tangent points and the middle of the arc */
     const Mi = bnd[bnd.length >> 1], a2 = vsub(T1, Mi), b2 = vsub(T2, Mi), axb = cross(a2, b2), den = 2 * vdot(axb, axb);
-    O = inner && den > 1e-12 ? vadd(Mi, vmul(vadd(vmul(cross(axb, a2), vdot(b2, b2)), vmul(cross(b2, axb), vdot(a2, a2))), 1 / den)) : vadd(E, vmul(vnorm(vadd(fr.f1, fr.f2)), k / Math.sin(fr.alpha / 2)));
+    O = (inner || concave) && den > 1e-12 ? vadd(Mi, vmul(vadd(vmul(cross(axb, a2), vdot(b2, b2)), vmul(cross(b2, axb), vdot(a2, a2))), 1 / den)) : vadd(E, vmul(vnorm(vadd(fr.f1, fr.f2)), k / Math.sin(fr.alpha / 2)));
   }
-  const nb = vnorm(cross(vsub(T2, T1), t)), nChamf = vmul(vdot(nb, vsub(E, T1)) > 0 ? nb : vmul(nb, -1), sg);
+  const nb = vnorm(cross(vsub(T2, T1), t)), nChamf = concave ? (vdot(nb, vsub(E, T1)) > 0 ? vmul(nb, -1) : nb) : vmul(vdot(nb, vsub(E, T1)) > 0 ? nb : vmul(nb, -1), sg);
   /* the end slices stand a little out on the faces (there the swept profile is the faces' own), away from the tangent lines */
   const pts = mode === 'chamfer' ? [T1, vmul(vadd(T1, T2), 0.5), T2] : [vadd(T1, vmul(fr.f1, 0.3)), ...bnd, vadd(T2, vmul(fr.f2, 0.3))];
   const slices = pts.map((S, i) => {
     const w = i / (pts.length - 1);
-    let N = mode === 'chamfer' ? nChamf : vmul(vnorm(vsub(S, vsub(O, vmul(t, vdot(vsub(O, S), t))))), sg);
+    let N = mode === 'chamfer' ? nChamf : concave ? vnorm(vsub(vsub(O, vmul(t, vdot(vsub(O, S), t))), S)) : vmul(vnorm(vsub(S, vsub(O, vmul(t, vdot(vsub(O, S), t))))), sg);
     if (mode !== 'chamfer' && i === 0) N = fr.n1; else if (mode !== 'chamfer' && i === pts.length - 1) N = fr.n2;
     const cap = Infinity;
     /* the profile of this slice (inward depth d at distance s past the end), blended between the two faces; below the
@@ -1345,13 +1358,16 @@ function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner =
       for (const n of [fr.n1, fr.n2]) { const dn = vdot(n, v); if (dn < -1e-6) tOut = Math.min(tOut, Math.max(0, -vdot(n, SE) / dn)); }
       mb = Math.min(vlen(vsub(SE, vmul(t, vdot(SE, t)))) + 0.2, (isFinite(tOut) ? tOut : 0) + 0.3);
     }
-    const P = [vadd(S, vmul(u, -0.05)), vadd(vadd(S, vmul(N, -0.03 * sg)), vmul(u, -0.05))];
+    /* a rounding round a new inner corner: the corner below the end is filled and must not be grooved, the cut starts right at the end */
+    const late0 = concave && mode !== 'chamfer';
+    const P = late0 ? [vadd(S, vmul(N, mb)), S] : [vadd(S, vmul(u, -0.05)), vadd(vadd(S, vmul(N, -0.03 * sg)), vmul(u, -0.05))];
     for (let j = 1; j < C.length; j++) {
       const a0 = C[Math.max(0, j - 1)], a1 = C[Math.min(C.length - 1, j + 1)], tl = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) || 1;
       const d = Math.min(cap, C[j][0] + off * (a1[1] - a0[1]) / tl), sv = j === C.length - 1 ? C[j][1] : C[j][1] - off * (a1[0] - a0[0]) / tl;
       P.push(vadd(vadd(S, vmul(N, -d * sg)), vmul(u, sv)));
     }
-    P.push(vadd(vadd(S, vmul(N, mb * sg)), vmul(u, sB)), vadd(vadd(S, vmul(N, mb * sg)), vmul(u, -0.05)));
+    P.push(vadd(vadd(S, vmul(N, mb * sg)), vmul(u, sB)));
+    if (!late0) P.push(vadd(vadd(S, vmul(N, mb * sg)), vmul(u, -0.05)));
     return P;
   });
   /* consistent winding by construction: each cap faces away from its neighbouring slice, the strips between the
@@ -1370,7 +1386,9 @@ function endSweep(polys, bvh, fr, loop, t, sM, sEnd, dirn, mode, k, off, inner =
   const capOut = (Ls, sameOrder) => { for (const tr of capTris(Ls)) { const tn = cross(vsub(tr[1], tr[0]), vsub(tr[2], tr[0])), ln = newellVec(Ls); add(vdot(tn, ln) > 0 === sameOrder ? tr : [tr[0], tr[2], tr[1]]); } };
   capOut(slices[0], away0);
   capOut(slices[slices.length - 1], !away0);
-  return signedVolume(out) < 0 ? out.map(q => mkPoly(q.v.slice().reverse())).filter(Boolean) : out;
+  const res = signedVolume(out) < 0 ? out.map(q => mkPoly(q.v.slice().reverse())).filter(Boolean) : out;
+  res.reach = sBot;
+  return res;
 }
 /* rolling-ball corners: where three or more convex filleted straight edges meet at a vertex, the edge cuts alone leave
    a spike (the corner lies inside all three cylinders but outside the ball). The corner cell between the three faces
@@ -1410,6 +1428,90 @@ function openEdges(polys) {
   let n = 0; for (const c of D.values()) if (c !== 2) n++;
   return n;
 }
+/* Outer edges running on smoothly into each other (the top outline of a pocket round its rounded corners: straight edges,
+   the arc and the short facets between them) are cut by one sweep of the section along the whole run, with a mitre at
+   every corner of the outline, instead of a prism or ring per edge: pieces cut one by one left slivers and notches where
+   they met at a small angle. Only for runs lying on one common face (the top) at one angle to it. Returns the sweeps and
+   the chains they took over; the ends of an open run are treated like the end edges' own. */
+function pathSweeps(polys, chains, mode, k, off, jx) {
+  const endsOf = ch => ch.kind === 'line' ? [ch.line.p0, ch.line.p1] : ch.kind === 'arc' && ch.pts ? [ch.pts[0], ch.pts[ch.pts.length - 1]] : null;
+  const ptsOf = ch => ch.kind === 'line' ? [ch.line.p0, ch.line.p1] : ch.pts;
+  const info = new Map();
+  for (const ch of chains) { const e = endsOf(ch); if (!e) continue; const fr = edgeFrame(polys, ch); if (!fr || !fr.convex) continue; info.set(ch, { fr, e, k0: qk(e[0]), k1: qk(e[1]) }); }
+  const at = new Map(); for (const [ch, I] of info) for (const kk of [I.k0, I.k1]) { if (!at.has(kk)) at.set(kk, []); at.get(kk).push(ch); }
+  const plane = (a, b) => [a.n1, a.n2].find(n => vdot(n, b.n1) > 0.999 || vdot(n, b.n2) > 0.999);
+  const tanAt = (ch, kk) => { const P = ptsOf(ch), I = info.get(ch); return kk === I.k0 ? vnorm(vsub(P[1], P[0])) : vnorm(vsub(P[P.length - 2], P[P.length - 1])); };
+  /* two chains join smoothly at kk: one common face, the same angle, and the outline turning by 35° at most */
+  const smooth = (a, b, kk) => { const A = info.get(a), B = info.get(b), nP = plane(A.fr, B.fr); if (!nP || Math.abs(A.fr.alpha - B.fr.alpha) > 0.05) return false; return vdot(tanAt(a, kk), tanAt(b, kk)) < -Math.cos(35 * Math.PI / 180); };
+  const used = new Set(), out = [];
+  for (const start of info.keys()) {
+    if (used.has(start)) continue;
+    /* walk both ways from start through smooth joins */
+    const run = [start], seen = new Set([start]);
+    const grow = (front) => {
+      for (;;) {
+        const ch = front ? run[0] : run[run.length - 1], I = info.get(ch);
+        const other = run.length === 1 ? (front ? I.k0 : I.k1) : (() => { const nb = front ? run[1] : run[run.length - 2], N = info.get(nb); return [I.k0, I.k1].find(kk => kk !== N.k0 && kk !== N.k1) || (front ? I.k0 : I.k1); })();
+        const cand = (at.get(other) || []).filter(c => c !== ch && !seen.has(c) && !used.has(c) && smooth(ch, c, other));
+        if (cand.length !== 1 || (at.get(other) || []).length > 2) return;
+        seen.add(cand[0]); if (front) run.unshift(cand[0]); else run.push(cand[0]);
+      }
+    };
+    grow(false); grow(true);
+    if (run.length < 2) continue;
+    /* the run's points in order */
+    const V = []; let closed = false;
+    for (let i = 0; i < run.length; i++) {
+      const ch = run[i], I = info.get(ch); let P = ptsOf(ch).slice();
+      const nextK = i + 1 < run.length ? (() => { const N = info.get(run[i + 1]); return [I.k0, I.k1].find(kk => kk === N.k0 || kk === N.k1); })() : null;
+      const prevK = i > 0 ? (() => { const N = info.get(run[i - 1]); return [I.k0, I.k1].find(kk => kk === N.k0 || kk === N.k1); })() : null;
+      if ((nextK && nextK === I.k0) || (!nextK && prevK && prevK === I.k1)) P.reverse();
+      for (const q of P) if (!V.length || qk(V[V.length - 1]) !== qk(q)) V.push(q);
+    }
+    if (V.length > 3 && qk(V[0]) === qk(V[V.length - 1])) { V.pop(); closed = true; }
+    if (V.length < 2) continue;
+    const F0 = info.get(run[0]).fr, nP0 = plane(F0, info.get(run[1]).fr); if (!nP0) continue;
+    const nP = vnorm(nP0), nW0 = vdot(F0.n1, nP) > 0.999 ? F0.n2 : F0.n1;
+    /* the section in the first edge's frame, as (out of the wall, out of the common face) offsets from the edge */
+    const loop = section(F0.M, F0.f1, F0.f2, F0.alpha, k, mode).map(p => { const d = vsub(p, F0.M); return [vdot(d, nW0), vdot(d, nP)]; });
+    const nSeg = closed ? V.length : V.length - 1, segN = [];
+    let sg = 0;
+    for (let i = 0; i < nSeg; i++) {
+      const d = vnorm(vsub(V[(i + 1) % V.length], V[i])), w = vnorm(cross(d, nP));
+      if (!sg) { /* the side of the first edge's wall */ const mid = mid3(V[i], V[(i + 1) % V.length]), ch0 = run[0], P0 = ptsOf(ch0); void mid; void P0; sg = vdot(w, nW0) >= 0 ? 1 : -1; }
+      segN.push(vmul(w, sg));
+    }
+    /* the run's ends: run on (or stop) like the end edges' own cuts */
+    const endExt = [0, 0], extra = [];
+    if (!closed) for (const [ci, side] of [[0, 0], [run.length - 1, 1]]) {
+      const ch = run[ci]; if (ch.kind !== 'line') continue;
+      const I = info.get(ch), kEnd = side === 0 ? qk(V[0]) : qk(V[V.length - 1]), endIdx = kEnd === I.k0 ? 0 : 1;
+      const jn = [false, false]; jn[1 - endIdx] = true;
+      const r = removal(polys, ch, mode, k, off, jn, jx);
+      if (r.err) return { err: r.err };
+      endExt[side] = r.ext ? r.ext[endIdx] : 0;
+      for (const x of r.extra || []) extra.push(x);
+      if (endExt[side] === 0) extra.stop = (extra.stop || []).concat([{ ch, end: endIdx }]);
+    }
+    const ring = j => {
+      const n = V.length, a = closed ? segN[(j - 1 + n) % n] : segN[Math.max(0, j - 1)], b = closed ? segN[j % n] : segN[Math.min(nSeg - 1, j)];
+      let m = vnorm(vadd(a, b)); const sc = 1 / Math.max(0.35, vdot(m, b));
+      let base = V[j];
+      if (!closed && j === 0) { const d = vnorm(vsub(V[1], V[0])); base = vadd(base, vmul(d, -endExt[0])); m = b; }
+      if (!closed && j === n - 1) { const d = vnorm(vsub(V[n - 1], V[n - 2])); base = vadd(base, vmul(d, endExt[1])); m = a; }
+      const s2 = (!closed && (j === 0 || j === n - 1)) ? 1 : sc;
+      return loop.map(([u, v]) => vadd(vadd(base, vmul(m, u * s2)), vmul(nP, v)));
+    };
+    const rings = V.map((_, j) => ring(j)), q = loop.length, P = [], tri = (A, B, C) => { const t = mkPoly([A, B, C]); if (t) P.push(t); };
+    const J = closed ? rings.length : rings.length - 1;
+    for (let j = 0; j < J; j++) { const A = rings[j], B = rings[(j + 1) % rings.length]; for (let i = 0; i < q; i++) { const i2 = (i + 1) % q; tri(A[i], A[i2], B[i2]); tri(A[i], B[i2], B[i]); } }
+    if (!closed) { for (const t of capTris(rings[0])) tri(t[0], t[2], t[1]); for (const t of capTris(rings[rings.length - 1])) tri(t[0], t[1], t[2]); }
+    let sw = fixOrientation(P); if (signedVolume(sw) < 0) sw = sw.map(x => mkPoly(x.v.slice().reverse())).filter(Boolean);
+    for (const ch of run) used.add(ch);
+    out.push({ polys: sw, extra, stop: extra.stop || [] });
+  }
+  return { used, out };
+}
 function modifyEdgesOnce(polys, chains, mode, k, off, jx) {
   const parts = [], ends = new Map();
   const endKeys = ch => ch.kind === 'line' ? [qk(ch.line.p0), qk(ch.line.p1)] : ch.kind === 'arc' && ch.pts ? [qk(ch.pts[0]), qk(ch.pts[ch.pts.length - 1])] : [];
@@ -1419,12 +1521,21 @@ function modifyEdgesOnce(polys, chains, mode, k, off, jx) {
      straight edge split in two, nor a real corner, where the pieces already meet in a mitre) */
   const turns = (ch, e) => (ends.get(e) || []).some(o => o !== ch && (!dirOf(o) || (Math.abs(vdot(dirOf(o), dirOf(ch))) < 0.9998 && Math.abs(vdot(dirOf(o), dirOf(ch))) > 0.94)));
   const stopped = new Map(); /* end key -> [{ ch, end }] of outer cuts that stop exactly at that end (the body goes on) */
+  const ps = pathSweeps(polys, chains, mode, k, off, jx);
+  if (ps.err) return { err: ps.err };
+  for (const w of ps.out) {
+    parts.push({ polys: w.polys, add: false });
+    for (const x of w.extra) parts.push({ polys: x, add: false, sweep: true });
+    for (const st of w.stop) { const e = endKeys(st.ch)[st.end]; if (!stopped.has(e)) stopped.set(e, []); stopped.get(e).push(st); }
+  }
   for (const ch of chains) {
+    if (ps.used.has(ch)) continue;
     const ek = endKeys(ch), joins = ch.kind === 'line' ? ek.map(e => turns(ch, e)) : null;
     const r = removal(polys, ch, mode, k, off, joins, jx);
     if (r.err) return { err: r.err };
     parts.push(r);
     for (const x of r.extra || []) parts.push({ polys: x, add: r.add, sweep: true });
+    for (const x of r.lateCuts || []) parts.push({ polys: x, add: false, late: true, sweep: true });
     if (!r.add && r.ext && ch.kind === 'line') ek.forEach((e, i) => { if (r.ext[i] === 0) { if (!stopped.has(e)) stopped.set(e, []); stopped.get(e).push({ ch, end: i }); } });
   }
   /* two outer edges meeting where the body goes on (the tops of two walls running into a crossing wall, an inner corner
@@ -1444,8 +1555,9 @@ function modifyEdgesOnce(polys, chains, mode, k, off, jx) {
   }
   if (mode !== 'chamfer') for (const c of filletCorners(polys, chains, k)) parts.push({ polys: c, add: false });
   let cur = polys;
-  for (const r of parts.filter(p => !p.add)) cur = boolean(cur, r.polys, 'subtract');
+  for (const r of parts.filter(p => !p.add && !p.late)) cur = boolean(cur, r.polys, 'subtract');
   for (const r of parts.filter(p => p.add)) cur = boolean(cur, r.polys, 'union');
+  for (const r of parts.filter(p => p.late)) cur = boolean(cur, r.polys, 'subtract');
   const swept = parts.some(p => p.sweep) || parts.some(p => p.add) && chains.some(c => c.kind !== 'line');
   return { polys: cur, swept };
 }
