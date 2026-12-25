@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 3.09
+
+- Textura na rovné ploše: nová volba Dokola na navazující plochy. Vzor se položí i na všechny rovné plochy, které na vybranou navazují kolem jedné osy (u krabičky všechny čtyři boční stěny, u tvaru L všech šest), se stejnou orientací. Úzké plošky zaoblených rohů se vynechají. Kde by se buňky sousedních stěn v rohu střetly (vyrytý vzor na vnějším rohu, vystouplý ve vnitřním rohu), drží od rohu odstup o hloubku vzoru.
+
 ## Beta 3.08
 
 - Výrazně rychlejší přepočet: booleovské operace pracují jen s plochami v dosahu nástroje (zbytek tělesa převezmou beze změny), takže doba už neroste s velikostí modelu. Model krabičky s přihrádkami se přepočítá zhruba 6× rychleji, jednotlivá zaoblení a zkosení až 15× rychleji.
